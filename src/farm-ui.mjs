@@ -1,0 +1,237 @@
+import * as F from './farming.mjs';
+import * as W from './workers.mjs';
+import * as E from './enclosure.mjs';
+import {supplyPlan,supplyStages} from './supply.mjs';
+
+const fieldNames={till:'开垦',sow:'播种',water:'浇水',harvest:'收获'};
+const seasons=['春','夏','秋','冬'];
+const option=(id,label)=>'<option value="'+id+'">'+label+'</option>';
+const heading=label=>'<h3>'+label+'</h3>';
+const button=(label,disabled=false)=>'<button type="submit" class="primary"'+(disabled?' disabled':'')+'>'+label+'</button>';
+const fieldReading=(name,value)=>'<div><dt>'+name+'</dt><dd>'+value+'</dd></div>';
+const orderDeadline=offer=>'第 '+offer.through+' 天结束前';
+
+export function fieldStatus(game,plot){
+  const field=game.farm.fields[plot.id];
+  if(!field)return F.farmAccess(game,plot)?'待解锁':'待开垦';
+  if(!field.crop)return '待播种';
+  if(F.isRipe(field))return F.crops[field.crop].name+'可收获';
+  return F.crops[field.crop].name+' '+field.growth+' / '+F.crops[field.crop].days;
+}
+
+export function farmPanel(game,selected,ui){
+  const {row,stack,action}=ui;
+  if(!selected){
+    return '<p>四季农田 · 谷仓作物 '+F.cropStock(game)+' / '+F.cropCapacity(game)+' 份</p>'+
+      stack(action('溪谷商店','openShop',{primary:true}),action('雇工排班','openCrew'))+
+      (!game.built.barn?row('农田','牧场 6 级启用谷仓后，领取第一包玉米种子和免费开垦额度。',action('查看谷仓','diaryChapter',{value:2})):
+        F.farmPlots.map(plot=>row(plot.name,F.farmAccess(game,plot)||fieldStatus(game,plot),action('查看','openField',{value:plot.id}))).join(''))+
+      (game.built.barn?row('谷仓库位',F.warehouseReason(game)||'将作物库位扩至 48。',action('扩建 · 140','expandWarehouse',{disabled:!!F.warehouseReason(game)})):'');
+  }
+  const field=game.farm.fields[selected.id],reason=F.farmAccess(game,selected);
+  const header=stack(action('返回农田','openFarm'),action('溪谷商店','openShop'),action('前往田块','walkField',{value:selected.id,disabled:!!reason}));
+  const doField=(name,id,primary=false)=>{
+    const error=F.fieldActionReason(game,selected.id,id);
+    return action(name,'farmField',{value:selected.id+','+id,disabled:!!error,primary});
+  };
+  if(reason)return header+'<p>'+reason+'</p>';
+  if(!field){
+    const cost=F.fieldCost(game,selected),error=F.fieldActionReason(game,selected.id,'till');
+    return header+row('荒地',error||'开垦后可播种。仓边设有取水桶，浇水免费。',doField(cost?'开垦 · '+cost:'免费开垦','till',true));
+  }
+  if(!field.crop){
+    return header+heading('选择种子')+F.cropEntries.map(([id,crop])=>{
+      const error=F.fieldActionReason(game,selected.id,'sow',id);
+      return row(crop.name,'库存 '+game.farm.seeds[id]+' 包 · '+crop.days+' 个生长日 · '+crop.seasons.map(i=>seasons[i]).join('、')+(error?' · '+error:''),
+        action('播种','farmField',{value:selected.id+',sow,'+id,disabled:!!error,primary:true}));
+    }).join('');
+  }
+  const crop=F.crops[field.crop],ripe=F.isRipe(field);
+  const description=ripe?'预计收获 '+(crop.yield-field.loss)+' 份，采收后入谷仓。':
+    field.covered?'首轮教学有育苗罩，可跨季生长。':
+      crop.seasons.includes(game.season)?'水分充足时，日结推进 1 个生长日。':'当前季节暂停生长。';
+  const status=ripe?F.fieldActionReason(game,selected.id,'harvest'):F.fieldActionReason(game,selected.id,'water');
+  return header+heading(crop.name+(ripe?'已成熟':''))+
+    '<dl class="farm-readings">'+fieldReading('生长',field.growth+' / '+crop.days+' 天')+
+    fieldReading('土壤水分',F.fieldMoisture(game,field)+' / 2')+fieldReading('预计减产',field.loss+' 份')+'</dl>'+
+    '<p>'+description+(status?' '+status:'')+'</p>'+stack(ripe?doField('收获入仓','harvest',true):doField('浇水','water',true))+
+    '<details class="settings-section"><summary>清理作物</summary><p>清理会失去地里的'+crop.name+'和已投入的种子。</p>'+doField('确认清理','clear')+'</details>';
+}
+
+const shopLabels={buy:'买种子',sell:'卖作物',hire:'雇工',supply:'供货计划'};
+function tradeForm(mode,id,count,rate,disabled){
+  return '<form class="ranch-form trade-form" data-ranch-form="'+mode+'" data-crop="'+id+'" data-unit="'+rate+'">'+
+    '<label>数量 <input name="quantity" type="number" min="1" max="'+Math.max(1,count)+'" value="1" required inputmode="numeric"'+(disabled?' disabled':'')+'></label>'+
+    '<output aria-live="polite">'+rate+' 金币</output>'+button(mode==='buy'?'购买':'出售',disabled)+'</form>';
+}
+export function shopPanel(game,tab,ui,indoors=false,greeting=''){
+  const {row,action,stack}=ui;
+  if(game.rank<6)return '<p>溪谷商店在牧场 6 级开放。</p>';
+  const atDoor=F.nearShop(game);
+  if(!indoors)return '<p>商店在西岸磨坊往西，过木桥后沿路就到。阿棠在店里卖种子、收作物，也帮忙联系工人。</p>'+
+    stack(action('返回农田','openFarm'),atDoor?action('进入商店','enterShop',{primary:true}):action('走到店门','walkShop',{primary:true}));
+  const top='<p id="counter-greeting" class="counter-greeting"><strong>阿棠</strong>　'+greeting+'</p>'+
+    '<p class="counter-balance">持有 <strong>'+game.coins+'</strong> 金币</p>'+
+    '<div class="section-switch" data-supply="'+game.free+'" aria-label="商店柜台">'+Object.entries(shopLabels).filter(([id])=>id!=='supply'||game.free).map(([id,name])=>
+      '<button type="button" data-action="shopTab" data-value="'+id+'" aria-pressed="'+(tab===id)+'">'+name+'</button>').join('')+'</div>';
+  if(tab==='supply'&&game.free)return top+supplyPanel(game,ui,true);
+  if(tab==='buy')return top+F.cropEntries.map(([id,crop])=>{
+    const reason=F.cropAccess(game,id);
+    const count=Math.min(99,Math.floor(game.coins/crop.cost));
+    return row(crop.name+'种子','有 '+game.farm.seeds[id]+' 包 · '+crop.cost+' 金币 / 包'+(reason?' · '+reason:''))+
+      (!reason?tradeForm('buy',id,count,crop.cost,!atDoor||count===0):'');
+  }).join('');
+  if(tab==='sell'){
+    const offer=F.cropOrder(game);
+    const inventory=F.cropEntries.map(([id,crop])=>{
+      const amount=F.cropStock(game,id);
+      return amount?row(crop.name,'库存 '+amount+' 份 · '+crop.price+' 金币 / 份')+tradeForm('sell',id,amount,crop.price,!atDoor):'';
+    }).join('');
+    return top+(offer?row('商店收购单',F.crops[offer.id].name+' '+offer.count+' 份 · 共 '+(offer.count*offer.price)+' 金币 · '+orderDeadline(offer),
+      action(offer.done?'已交付':'交付','cropOrder',{value:offer.id,disabled:!atDoor||offer.done||F.cropStock(game,offer.id)<offer.count})): '')+
+      (inventory||'<p>谷仓还没有可出售的作物。</p>');
+  }
+  const limit=W.workerLimit(game),count=Object.keys(game.farm.workers).length;
+  return top+'<p>登记 '+count+' / '+limit+' 个岗位。工人实际报到时按天付薪。</p>'+Object.entries(W.jobs).map(([role,job])=>{
+    const worker=game.farm.workers[role],reason=W.roleReason(game,role);
+    if(worker)return row(job.name,'合同第 '+worker.start+'–'+worker.end+' 天 · '+job.wage+' 金币 / 天',action('排班','openCrew'));
+    const other=Object.values(game.farm.workers)[0];
+    const switchRole=count>=limit&&other&&!W.workerWorking(other)&&other.paid!==game.day;
+    return row(job.name,job.wage+' 金币 / 天'+(reason?' · '+reason:''))+
+      (switchRole&&!reason?stack(action('改派岗位','switchWorker',{value:role,disabled:!atDoor})):
+        reason||count>=limit?'':'<form class="ranch-form" data-ranch-form="hire" data-role="'+role+'">'+
+        '<label>报到 <select name="start">'+option(game.day,'今天')+option(game.day+1,'明天')+'</select></label>'+
+        '<label>合同 <select name="days">'+option(1,'1 天')+(W.longContracts(game)?option(3,'3 天'):'')+'</select></label>'+
+        button('签约',!atDoor)+'</form>');
+  }).join('');
+}
+
+export function shopConversation(game,topic,ui,greeting){
+  const {row,stack,action}=ui;
+  let reply=greeting+' 想问问种子，还是看看今儿的收购单？',details='';
+  if(topic==='seeds'){
+    const available=F.cropEntries.filter(([id])=>!F.cropAccess(game,id));
+    reply=available.length?'今天这些种子都有。想现在种，可以先看看适合哪个季节。':'启用谷仓时会送你一包玉米种子，到时也能来我这里添种子。';
+    details=available.map(([id,crop])=>row(crop.name+'种子',crop.cost+' 金币 / 包 · 适合'+crop.seasons.map(i=>seasons[i]).join('、')+'季'+
+      (F.canSowSeason(game,id)&&!crop.seasons.includes(game.season)?' · 首轮可用育苗罩':''))).join('');
+    if(available.length)details+=stack(action('去买种子','shopTab',{value:'buy',primary:true}));
+  }
+  if(topic==='orders'){
+    const offer=F.cropOrder(game);
+    if(!offer)reply='现在还没有收购单。启用谷仓后，种下第一茬作物再来看看吧。';
+    else if(offer.done)reply='这期的'+F.crops[offer.id].name+'已经收齐了。第 '+(offer.through+1)+' 天会换一张新单。';
+    else{
+      reply='今天收 '+offer.count+' 份'+F.crops[offer.id].name+'，合计 '+offer.count*offer.price+' 金币。'+orderDeadline(offer)+'交来就行。';
+      details=row('谷仓现有',F.cropStock(game,offer.id)+' 份'+F.crops[offer.id].name)+
+        stack(action('查看收购单','shopTab',{value:'sell',primary:true}));
+    }
+  }
+  return '<section class="counter-chat" aria-labelledby="counter-conversation-title">'+
+    '<h3 id="counter-conversation-title" tabindex="-1">和阿棠聊天</h3>'+
+    stack(action('今天有什么种子？','shopReply',{value:'seeds'}),action('今天收什么作物？','shopReply',{value:'orders'}))+
+    '<p id="counter-reply" tabindex="-1"><strong>阿棠</strong>　'+reply+'</p>'+details+
+    stack(action('返回柜台','closeShopTalk'))+'</section>';
+}
+
+export function diaryShopOrder(game,{action}){
+  const start='<section class="diary-shop-order" aria-labelledby="diary-shop-order-title">'+
+    '<h3 id="diary-shop-order-title">阿棠的收购单</h3>';
+  const offer=F.cropOrder(game);
+  if(!offer){
+    const hint=game.rank<6?'牧场达到 6 级并启用谷仓后开放。':'启用谷仓后，就能在这里看到商店收购单。';
+    return start+'<p>'+hint+'</p></section>';
+  }
+  const stock=F.cropStock(game,offer.id);
+  const ready=stock>=offer.count;
+  const status=offer.done?'本期已交付。第 '+(offer.through+1)+' 天换新单。':
+    '谷仓现有 '+stock+' 份，'+(ready?'可以交付。':'还差 '+(offer.count-stock)+' 份。');
+  return start+'<dl class="diary-order-readings">'+
+    fieldReading('收购作物',F.crops[offer.id].name)+fieldReading('数量',offer.count+' 份')+
+    fieldReading('报酬',offer.count*offer.price+' 金币')+fieldReading('截止日期',orderDeadline(offer))+
+    '</dl><div class="diary-order-status"><p>'+status+'</p>'+
+    (offer.done?'':action('前往商店','orderTrip',{primary:true,disabled:!ready}))+'</div></section>';
+}
+
+export function supplyPanel(game,{action},indoors=false){
+  const offer=supplyPlan(game);
+  if(!offer)return '';
+  const timing=offer.seasonal?(offer.done?'下期第 '+(offer.through+1)+' 天开放':'第 '+offer.through+' 天结束前交付'):'长期订单 · 按顺序解锁';
+  const summary=offer.done?'本季已交付。':offer.requirements.length?'先'+offer.requirements.join('、')+'。':
+    offer.ready?'库存已备齐。':'还需要准备标出缺量的货品。';
+  const status=offer.seasonal?'已完成 '+offer.deliveries+' 季供货':'计划进度 '+offer.completed+' / '+supplyStages.length;
+  const control=offer.done?'':indoors?action('交付供货','deliverSupply',{value:offer.id,disabled:!offer.ready||!F.nearShop(game),primary:true}):
+    action('前往商店','supplyTrip',{value:offer.id,disabled:!offer.ready,primary:true});
+  return '<section class="supply-plan" aria-labelledby="supply-order-title"><h3 id="supply-order-title">'+offer.name+'</h3>'+
+    '<p class="supply-timing">'+status+' · '+timing+'</p>'+
+    '<dl class="supply-stock" aria-label="供货库存">'+offer.items.map(item=>
+      '<div data-ready="'+(item.stock>=item.count)+'"><dt>'+item.name+'</dt><dd>'+item.stock+' / '+item.count+' 份'+
+      (!offer.done&&item.stock<item.count?'<small>缺 '+(item.count-item.stock)+'</small>':'')+'</dd></div>').join('')+
+    '</dl><div class="supply-payment"><strong>'+offer.reward+' 金币</strong><span>交付报酬</span></div>'+
+    '<div class="diary-order-status"><p>'+summary+'</p>'+control+'</div>'+
+    (offer.seasonal?'':'<ol class="supply-stages" aria-label="供货阶段">'+supplyStages.map((stage,index)=>
+      '<li '+(index===offer.completed?'aria-current="step"':'')+'>'+stage.name+
+      '<small>'+(index<offer.completed?'已交付':index===offer.completed?'当前':'待解锁')+'</small></li>').join('')+'</ol>')+
+    '</section>';
+}
+
+const workerPhases={idle:'等待排班',scheduled:'待出发',gather:'集合羊群',pasture:'前往草场',graze:'正在放牧',water:'前往水槽',drink:'羊群饮水',return:'正在归圈',field:'前往田块',working:'正在田里工作',done:'完成',blocked:'已暂停'};
+export function workerStatus(game,worker){
+  if(worker.start>game.day)return '第 '+worker.start+' 天报到'+(worker.plan?' · 任务已安排':'');
+  return (workerPhases[worker.phase]||'等待排班')+(worker.reason?' · '+worker.reason:'');
+}
+export function crewPanel(game,ui,world){
+  const {action,stack,row}=ui;
+  const workers=Object.values(game.farm.workers);
+  const budget=day=>workers.reduce((n,w)=>n+(day>=w.start&&day<=w.end&&w.plan?W.jobs[w.role].wage:0),0);
+  const summary=workers.length?'<p>今日已付 '+workers.reduce((n,w)=>n+(w.paid===game.day?W.jobs[w.role].wage:0),0)+' 金币 · 明日排班预算 '+budget(game.day+1)+' 金币。'+
+    (W.longContracts(game)?'三日合同可在后续日期重复执行同一安排。':'')+'</p>':'<p>牧场 7 级起可在商店签订放牧合同，8 级起可雇农事帮工。</p>';
+  return stack(action('到商店雇工','hireTab'))+summary+workers.map(w=>{
+    const role=w.role;
+    const schedule=w.plan?(role==='pasture'?w.plan.ids.length+' 只羊 · '+world.grazingPlots[w.plan.plot]?.name:
+      w.plan.fields.map(id=>F.farmPlot(id)?.name).join('、')+' · '+W.workerTasks[w.plan.action]):'尚未安排任务';
+    const controls=stack(action('接手任务','takeoverWorker',{value:role,disabled:!w.plan}),
+      action(w.paid===game.day?'结束合同':'取消合同','cancelWorker',{value:role}));
+    if(W.workerWorking(w))return row(W.jobs[role].name,'<span data-worker-status="'+role+'">'+workerStatus(game,w)+'</span> · '+schedule)+controls;
+    const start='<label>出发 <select name="later">'+option(0,'立即')+option(1,'上午稍晚')+'</select></label>';
+    const form='<form class="ranch-form job-form" data-ranch-form="assign" data-role="'+role+'">';
+    const top=row(W.jobs[role].name,'<span data-worker-status="'+role+'">'+workerStatus(game,w)+'</span> · '+schedule+' · '+W.jobs[role].wage+' 金币 / 天')+controls+form;
+    if(role==='pasture'){
+      const flock=game.sheep.filter(W.workerEligibleSheep);
+      const checkboxes=flock.map((s,i)=>'<label class="ranch-check"><input type="checkbox" name="sheep" value="'+s.id+'"'+
+        ((w.plan?w.plan.ids.includes(s.id):i<4)?' checked':'')+'> '+s.name+'</label>').join('');
+      const fieldOptions=world.grazingPlots.flatMap((place,i)=>world.pastureOpen(game,i)?[option(i,place.name+' · 草量 '+world.grassAmount(game,i))]:[]).join('');
+      const waterOptions=world.ranchWaterPoints(game).filter(place=>!place.pen&&world.waterOpen(game,place)).map(place=>option(place.id,place.name)).join('');
+      return top+'<fieldset><legend>羊群（最多 4 只）</legend><div class="ranch-checks">'+checkboxes+'</div></fieldset>'+
+        '<label>草场 <select name="pasture">'+fieldOptions+'</select></label>'+
+        '<label>饮水 <select name="water">'+option('','自行就近饮水')+waterOptions+'</select></label>'+start+button('安排放牧',!flock.length)+'</form>';
+    }
+    const fieldOptions=F.farmPlots.filter(p=>!F.farmAccess(game,p)).map(p=>option(p.id,p.name)).join('');
+    const cropOptions=F.cropEntries.filter(([id])=>!F.cropAccess(game,id)).map(([id,crop])=>option(id,crop.name+' · '+game.farm.seeds[id]+' 包')).join('');
+    return top+'<label>田块 <select name="field">'+fieldOptions+'</select></label>'+
+      (W.longContracts(game)?'<label>再安排 <select name="field">'+option('','无')+fieldOptions+'</select></label>':'')+
+      '<label>工作 <select name="task">'+Object.entries(W.workerTasks).map(([id,name])=>option(id,name)).join('')+'</select></label>'+
+      '<label>种子 <select name="crop">'+cropOptions+'</select></label>'+start+button('安排农事',!fieldOptions)+'</form>';
+  }).join('');
+}
+
+export function enclosureConditions(game,world){
+  return {pastureCount:world.grazingPlots.filter((_,i)=>world.pastureOpen(game,i)).length,
+    waterCount:world.ranchWaterPoints(game).filter(point=>world.waterOpen(game,point)).length};
+}
+export function enclosurePanel(game,ui,world){
+  const {row,action,stack}=ui;
+  const enclosure=game.enclosure,conditions=enclosureConditions(game,world);
+  const water=world.ranchWaterPoints(game).filter(p=>world.waterOpen(game,p)).sort((a,b)=>Math.hypot(a.x-14.5,a.z+3)-Math.hypot(b.x-14.5,b.z+3))[0];
+  return '<dl class="farm-readings">'+fieldReading('在场羊',game.sheep.length+' 只')+
+    fieldReading('待产预留',world.reservedLambs(game)+' 位')+fieldReading('常住容量',world.capacity(game)+' 位')+'</dl>'+
+    '<p>开放草场 '+conditions.pastureCount+' 片'+(water?' · 最近水槽 '+water.name:'')+'。施工在结算后完工。</p>'+
+    (enclosure.stage?stack(action(enclosure.group.length?'分批归圈中':'分批归圈 · 最多 4 只','recallPenGroup',{disabled:!!enclosure.group.length||!!game.event||game.sheep.every(s=>s.home)}),
+      ...(enclosure.stage>=2?[action(enclosure.secondOpen?'关闭第二道门':'打开第二道门','toggleSideGate')]:[])):'')+
+    E.enclosureProjects.map((project,i)=>{
+      const stage=i+1,reason=E.expansionReason(game,stage,conditions);
+      return row(project.name,project.description+' '+(enclosure.pending===stage?'正在施工，明早启用。':reason||'可开工。')+
+        (stage>enclosure.stage?' 完工后 '+(world.capacity(game)-E.capacityBonus(game)+project.bonus)+' 位。':''),
+        stage<=enclosure.stage?'':'<div class="row-buttons">'+action('预览','previewEnclosure',{value:stage})+
+        action('施工 · '+project.cost,'startEnclosure',{value:stage,disabled:!!reason,primary:true})+'</div>');
+    }).join('');
+}

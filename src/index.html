@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#f7f3e6">
+  <meta name="description" content="在四季轮转的山谷里放牧、养羊、训练麦芽，把旧牧场一点点经营起来。">
+  <title>牧场好手</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <header class="header">
+    <div class="brand">
+      <span class="brand-mark" data-icon="sheep"></span>
+      <div><h1>牧场好手</h1><span class="subtitle">溪谷牧场</span></div>
+    </div>
+    <div class="header-tools">
+      <button type="button" id="date" class="date" title="查看天气预报" aria-controls="panel" aria-expanded="false"></button>
+      <button id="settings" class="circle" type="button" aria-label="游戏设置" title="游戏设置" aria-controls="panel" aria-expanded="false" data-icon="settings"></button>
+      <button id="pause" class="circle" aria-label="暂停" title="暂停"></button>
+    </div>
+  </header>
+  <main id="playfield" class="playfield">
+    <canvas id="world" aria-label="可通过键盘和触屏操控的 3D 溪谷牧场" tabindex="0"></canvas>
+    <section class="assignment" aria-label="当前目标">
+      <h2><button id="assignment-toggle" type="button" aria-expanded="true" aria-controls="assignment-detail">
+        <span id="chapter">接手木栏</span><span id="rank" class="rank">牧场 1 级</span>
+        <span class="disclosure-chevron" aria-hidden="true"></span>
+      </button></h2>
+      <div id="assignment-detail">
+        <p id="goal">把四只羊带回木栏圈，再喂一次草。</p>
+        <div class="progress" aria-hidden="true"><span id="bar"></span></div>
+      </div>
+      <dl class="herd-readings" aria-label="羊群状态">
+        <div><dt><span data-icon="sheep"></span>归圈</dt><dd id="home">0 / 4</dd></div>
+        <div><dt><span data-icon="grass"></span>饥饿</dt><dd id="hunger">0 / 100</dd></div>
+        <div><dt><span data-icon="drop"></span>口渴</dt><dd id="thirst">0 / 100</dd></div>
+      </dl>
+      <button id="promote" class="primary" hidden>申请评级</button>
+    </section>
+    <div class="right-top">
+      <div class="stack"><span class="stat" data-icon="coin"></span><strong id="coins">0</strong><span>金币</span></div>
+      <div class="stack"><span class="stat" data-icon="wool"></span><strong id="wool">0</strong><span>羊毛</span></div>
+    </div>
+    <section id="minimap" class="minimap" aria-label="牧场小地图">
+      <div class="minimap-header">
+        <button type="button" id="minimap-toggle" class="minimap-toggle" aria-expanded="true" aria-controls="minimap-content">
+          小地图 <span id="minimap-wolf-badge" class="mini-wolf-badge" hidden>狼</span><span class="disclosure-chevron" aria-hidden="true"></span>
+        </button>
+        <button type="button" id="map-shortcut" aria-label="大地图" title="打开大地图" aria-haspopup="dialog" aria-controls="world-map"><span data-icon="expand"></span></button>
+      </div>
+      <div id="minimap-content">
+        <button id="open-world-map" class="minimap-open" type="button" aria-label="打开大地图" aria-haspopup="dialog" aria-controls="world-map">
+          <canvas id="minimap-canvas" role="img" aria-label="北向牧场小地图，标出牧羊人、羊群、草场、水槽和未解锁区域"></canvas>
+        </button>
+        <ul class="minimap-legend" aria-label="小地图图例">
+          <li><i class="mini-player"></i>牧羊人</li>
+          <li><i class="mini-sheep"></i>羊群</li>
+          <li><i class="mini-field"></i>草场</li>
+          <li><i class="mini-water"></i>水槽</li>
+          <li><span data-icon="lock"></span>未解锁</li>
+          <li><span data-icon="shop"></span>商店</li>
+          <li><span data-icon="field"></span>农田</li>
+          <li><span data-icon="worker"></span>工人</li>
+        </ul>
+        <ul id="watch-map-legend" class="minimap-legend watch-map-legend" aria-label="夜间值守图例" hidden>
+          <li id="wolf-map-key" hidden><i class="mini-wolf" aria-hidden="true"></i>狼</li>
+          <li id="dog-map-key" hidden><i class="mini-watch" aria-hidden="true"></i><span id="dog-map-label">麦芽巡逻</span></li>
+        </ul>
+      </div>
+    </section>
+    <div class="view">
+      <button id="atlas-view" aria-pressed="false">土地全览</button>
+      <button id="camera" aria-label="切换近景" title="切换近景"><span data-icon="view"></span><span id="view-label">牧场全景</span></button>
+      <button id="plus" class="circle" aria-label="放大" title="放大"><span data-icon="plus"></span></button>
+      <button id="minus" class="circle" aria-label="缩小" title="缩小"><span data-icon="minus"></span></button>
+    </div>
+    <aside id="panel" class="panel" hidden aria-labelledby="panel-title">
+      <div class="panel-header"><h2 id="panel-title"></h2><button id="close-panel" class="circle" aria-label="关闭面板" data-icon="close"></button></div>
+      <div id="panel-body" class="panel-body"></div>
+    </aside>
+    <section id="shop-interior" class="shop-interior" role="dialog" aria-modal="true" aria-labelledby="counter-title" aria-describedby="counter-greeting" hidden>
+      <button id="shopkeeper-model" class="shopkeeper-model" type="button" tabindex="-1" aria-label="和柜台后的阿棠聊天" title="和阿棠聊天" hidden></button>
+      <button id="shopkeeper-chat" class="shopkeeper-name" type="button" aria-label="和阿棠聊天" aria-controls="shop-counter-body">
+        <span data-icon="worker"></span><strong>阿棠</strong><span>聊聊</span><span data-icon="chat"></span>
+      </button>
+      <div class="counter-ledger">
+        <header class="panel-header">
+          <h2 id="counter-title">溪谷商店柜台</h2>
+          <button id="leave-shop" class="circle" type="button" aria-label="离开商店" title="离开商店" data-icon="close"></button>
+        </header>
+        <div id="shop-counter-body" class="panel-body"></div>
+      </div>
+    </section>
+    <dialog id="world-map" class="world-map" aria-labelledby="world-map-title">
+      <div class="world-map-head">
+        <h2 id="world-map-title">牧场大地图</h2>
+        <button id="close-world-map" type="button" class="circle" aria-label="关闭大地图" data-icon="close"></button>
+      </div>
+      <div class="world-map-stage">
+        <canvas id="world-map-canvas" role="img" aria-label="牧场大地图"></canvas>
+        <div id="map-destinations" aria-label="地图目的地"></div>
+      </div>
+      <div id="world-map-navigation" class="world-map-footer">
+        <select id="world-map-layer" aria-label="地图标记">
+          <option value="all">全部标记</option><option value="pasture">草场与水槽</option><option value="business">农田与商店</option>
+          <option value="patrol" id="map-layer-patrol" hidden>溪边巡护</option>
+        </select>
+        <select id="world-map-select" aria-label="选择地图目的地"></select>
+      </div>
+      <div id="water-placement" class="world-map-footer water-placement" hidden>
+        <div><strong id="water-placement-cost"></strong><p id="water-placement-status" role="status">在已解锁草场边上点一块空地。</p></div>
+        <button id="water-placement-confirm" class="primary" type="button" disabled>确认建造</button>
+      </div>
+    </dialog>
+    <section class="diary-overlay" id="diary" role="dialog" aria-modal="true" aria-label="牧场日记" hidden>
+      <div class="diary-stage">
+        <div class="diary-cover">
+          <header class="diary-header"><strong><span data-icon="book"></span> 牧场日记</strong><button id="close-diary" class="circle" aria-label="合上日记本" data-icon="close"></button></header>
+          <div id="diary-page" class="diary-page" tabindex="0" aria-label="日记内容"></div>
+          <footer class="diary-footer">
+            <button type="button" id="prev-page">上一页</button><span id="page-index" aria-live="polite"></span><button type="button" id="next-page">下一页</button>
+          </footer>
+        </div>
+      </div>
+    </section>
+    <div id="pasture-labels" class="pasture-labels" aria-label="牧场草地位置"></div>
+    <div id="marker" class="marker" hidden></div>
+    <div class="field-messages">
+      <div id="grazing-warning" class="field-warning" hidden>
+        <span data-icon="grass"></span>
+        <span id="grazing-warning-text" role="status"></span>
+        <button id="grazing-warning-map" type="button">看大地图</button>
+      </div>
+      <div id="thirst-warning" class="field-warning" data-kind="water" hidden>
+        <span data-icon="drop"></span>
+        <span id="thirst-warning-text" role="status"></span>
+        <button id="thirst-warning-map" type="button">找水槽</button>
+      </div>
+      <div id="patrol-reminder" class="field-warning patrol-reminder" hidden>
+        <span data-icon="hammer"></span>
+        <span id="patrol-reminder-text"></span>
+        <button id="open-patrol" type="button">查看巡护</button>
+      </div>
+      <div id="night-reminder" class="field-warning night-reminder" hidden>
+        <span data-icon="moon"></span>
+        <span id="night-reminder-text" role="status"></span>
+        <button id="open-night-watch" type="button">夜间值守</button>
+      </div>
+      <div id="notice" class="notice" role="status" hidden></div>
+    </div>
+    <div class="world-caption"><span data-icon="pin"></span> 溪谷牧场</div>
+    <div id="fallback" class="fallback" hidden>需要支持 WebGL 2 的浏览器来进入牧场。</div>
+  </main>
+  <footer class="footer">
+    <div id="hint" class="hint"><span data-icon="mouse"></span><span>点草地移动 · 从羊群背后慢慢靠近</span></div>
+    <nav class="dock" aria-label="牧场工具">
+      <button id="whistle" disabled><span data-icon="whistle"></span><span>口哨</span></button>
+      <button data-panel="care"><span data-icon="sheep"></span><span>羊群</span></button>
+      <button data-panel="dog"><span data-icon="paw"></span><span>麦芽</span></button>
+      <button data-panel="build"><span data-icon="hammer"></span><span>改造</span></button>
+      <button data-panel="book"><span data-icon="book"></span><span>日记本</span></button>
+    </nav>
+    <button id="evening" class="primary"><span data-icon="moon"></span><span id="evening-label">结束今天</span></button>
+  </footer>
+  <dialog id="scene-transition" class="scene-transition" aria-labelledby="scene-title">
+    <div class="scene-card">
+      <div id="scene-copy" aria-live="polite">
+        <p id="scene-chapter" class="scene-chapter"></p>
+        <h2 id="scene-title"></h2>
+        <p id="scene-story" class="scene-story"></p>
+      </div>
+      <div class="scene-actions">
+        <button id="scene-skip" type="button">跳过开场</button>
+        <button id="scene-next" class="primary" type="button">继续</button>
+      </div>
+    </div>
+  </dialog>
+  <dialog id="save-conflict" aria-labelledby="save-conflict-title">
+    <h2 id="save-conflict-title">存档在另一个标签页更新了</h2>
+    <p>读取最新存档后即可继续经营。</p>
+    <button id="reload-save" class="primary" type="button">读取最新进度</button>
+  </dialog>
+  <script type="module" src="./main.mjs"></script>
+</body>
+</html>
