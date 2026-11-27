@@ -2,9 +2,9 @@
 
 《牧场好手》是一款 3D 牧场经营养成游戏。带羊群轮牧、给羊补水、训练牧羊犬麦芽，逐步解锁农田、商店、雇工和羊圈扩建。夜间可以点亮圈门灯、派麦芽巡逻，并在小地图上查看狼的位置。
 
-[在线试玩](https://woolridge-ranch-czq.heroicgrackle2.chatgpt.site/)
+[GitHub Pages 在线试玩](https://chenziq.github.io/woolridge-ranch/)
 
-当前版本 v0.5.4。支持电脑和手机浏览器，存档保存在当前浏览器中。
+当前版本 v0.5.5。支持电脑和手机浏览器，存档保存在当前浏览器中。
 
 ## 本地运行
 

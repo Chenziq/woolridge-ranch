@@ -2,6 +2,9 @@
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 body{margin:0;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);height:100vh;height:100dvh;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;overflow:hidden}
+.header{grid-row:1}
+.playfield{grid-row:2}
+.footer{grid-row:3}
 h1,h2,p,dl,dd{margin:0}
 ::selection{color:#283922;background:#dbe5c4}
 h1,h2{font-family:"Songti SC","Noto Serif CJK SC","SimSun",serif;color:var(--ink)}

@@ -70,7 +70,7 @@ let shopTopic=null,shopHotspot=null,dogMenuAnchor=null;
 const diaryChapters=['放牧日程','订单','磨坊与谷仓','牧场纪事','雇工排班','四季供货'];
 const supplyPage=diaryChapters.length-1;
 const diaryLength=()=>game.free?diaryChapters.length:game.rank>=7?5:4;
-const releaseVersion='0.5.4';
+const releaseVersion='0.5.5';
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
 const openingScenes=[
   {title:'沿溪而来',story:'你沿着溪流走进山谷，来接手一座空置的老牧场。',
@@ -737,6 +737,8 @@ function renderPanel(){
     stack(action('重看开场','replayOpening'))+
     '<section class="settings-about" aria-label="开发者信息"><h3>开发者信息</h3><dl><div><dt>开发协作</dt><dd>Codex</dd></div><div><dt>3D 引擎</dt><dd>Three.js</dd></div><div><dt>当前版本</dt><dd><strong>v'+releaseVersion+'</strong></dd></div></dl></section>'+
     '<details class="settings-section" open><summary>更新日志</summary><strong class="release-version">v'+releaseVersion+'</strong><ul>'+
+    '<li>修复窄屏 WebKit 在开场或清晨过渡结束后可能压缩牧场画面的问题，触屏和地图可继续使用。</li></ul>'+
+    '<strong class="release-version">v0.5.4</strong><ul>'+
     '<li>小地图标出狼的位置和麦芽的值守状态。麦芽巡逻时，小地图用蓝色虚线显示圈门前的巡逻路线。</li></ul>'+
     '<strong class="release-version">v0.5.3</strong><ul>'+
     '<li>天黑后提示羊群归圈，10 级后可点亮巡查灯并派麦芽巡视圈门。狼来访集中在夜晚，提前布防可保护羊群。</li><li>可预报今夜天气。晴夜可见月亮和星星，阴雨和下雪有各自的夜景与移动效果。</li></ul>'+
