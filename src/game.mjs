@@ -218,12 +218,14 @@ export function newGame(){
     built:{},projects:{bridge:0,orchard:0,trough:0},sheep:spots.slice(0,4).map(([x,z],i)=>sheepModel(i,{x,z})),boarded:[],
     player:{x:12.7,z:8.5,heading:Math.PI,target:null},pup:{x:11.5,z:9.1,heading:Math.PI,command:null,readyAt:0,bond:14},
     task:task(),seconds:0,reward:false,fed:false,order:false,event:null,lastEvent:-5,plot:0,forage:[84,88,78,90,95,94,91,96],pastureWear:[],soilDryness:0,herdPlot:null,waterStop:null,land:{},
-    nightWatch:null,wildGrowth:0,wildGrassWear:{},builtTroughs:[],whistleAt:-10,mute:true,nextId:4,free:false,firstPair:false,runningIn:false,grain:0,meal:0,hay:0,mushrooms:0,mushroomPatches:{},rainForMushrooms:false,diary:[]};
+    nightWatch:null,wildGrowth:0,wildGrassWear:{},builtTroughs:[],whistleAt:-10,mute:false,musicEnabled:true,effectsEnabled:true,nextId:4,free:false,firstPair:false,runningIn:false,grain:0,meal:0,hay:0,mushrooms:0,mushroomPatches:{},rainForMushrooms:false,diary:[]};
   initializeFarm(game);
   initializeEnclosure(game);
   return game;
 }
 export function upgradeSave(game){
+  game.musicEnabled??=true;
+  game.effectsEnabled??=true;
   game.nightWatch??=null;
   game.grain??=0;
   game.meal??=0;

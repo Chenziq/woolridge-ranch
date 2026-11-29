@@ -9,6 +9,7 @@ import {crewPanel,diaryShopOrder,enclosureConditions,enclosurePanel,farmPanel,fi
 import {deliverSupply,supplyPlan} from './supply.mjs';
 import {activePatrol,clearPatrolSite,nearPatrolSite,patrolReward,patrolSitePending,patrolSites} from './patrol.mjs';
 import {currentWeather,formatRanchTime,isNight,nightForecast,ranchLight} from './daylight.mjs';
+import {createRanchAudio} from './audio.mjs';
 
 const svg = {
   expand:'<path d="M5 9V5h4m6 0h4v4m0 6v4h-4m-6 0H5v-4"/>',
@@ -61,8 +62,9 @@ const largeMap=createMinimap(mapCanvas,{large:true});
 let mapPins=[],mapLinks=[],mapPlacement=null;
 let world;
 try{world=createWorld(canvas);}catch(error){console.error(error);$('fallback').hidden=false;}
-let selected=null, panel='', command=0, paused=false, near=false, atlas=false, observing='', noticeTime, previous=performance.now(), lastWrite=0,lastUi=0, pointerDown=null,audio;
-let soundReady=true;
+let selected=null, panel='', command=0, paused=false, near=false, atlas=false, observing='', noticeTime, previous=performance.now(), lastWrite=0,lastUi=0, pointerDown=null;
+let storageWarning=false;
+const audio=createRanchAudio();
 let diaryPage=0,diaryOrigin,diarySwipe;
 let selectedField=null,shopTab='buy',lastShopRange=null,crewSignature='',fieldSignature='',enclosureSignature='',workCloseSignature='';
 let patrolSignature='',weatherSignature='',dogNightSignature='';
@@ -70,7 +72,7 @@ let shopTopic=null,shopHotspot=null,dogMenuAnchor=null;
 const diaryChapters=['放牧日程','订单','磨坊与谷仓','牧场纪事','雇工排班','四季供货'];
 const supplyPage=diaryChapters.length-1;
 const diaryLength=()=>game.free?diaryChapters.length:game.rank>=7?5:4;
-const releaseVersion='0.5.5';
+const releaseVersion='0.5.6';
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
 const openingScenes=[
   {title:'沿溪而来',story:'你沿着溪流走进山谷，来接手一座空置的老牧场。',
@@ -96,11 +98,12 @@ function save(){
     if(next===savedValue)return;
     localStorage.setItem(storageKey,next);
     savedValue=next;
-  }catch{if(soundReady){soundReady=false;notify('浏览器暂时无法保存牧场进度。');}}
+  }catch{if(!storageWarning){storageWarning=true;notify('浏览器暂时无法保存牧场进度。');}}
 }
 function stopStaleSave(){
   if(saveStale)return;
   saveStale=true;
+  syncAudio();
   keys.clear();
   $('save-conflict').showModal();
 }
@@ -190,20 +193,14 @@ $('scene-next').onclick=()=>{
 };
 $('scene-skip').onclick=finishScene;
 sceneDialog.addEventListener('cancel',event=>{event.preventDefault();finishScene();});
-function tone(kind){
-  if(game.mute)return;
-  try{
-    audio ||= new (window.AudioContext||window.webkitAudioContext)();
-    if(audio.state==='suspended')audio.resume().catch(()=>{});
-    const osc=audio.createOscillator(),gain=audio.createGain();
-    const now=audio.currentTime;
-    osc.type='sine';osc.frequency.setValueAtTime(kind==='whistle'?990:560,now);
-    osc.frequency.exponentialRampToValueAtTime(kind==='whistle'?1500:744,now+.18);
-    gain.gain.setValueAtTime(.0001,now);gain.gain.exponentialRampToValueAtTime(.075,now+.035);
-    gain.gain.exponentialRampToValueAtTime(.0001,now+.28);
-    osc.connect(gain).connect(audio.destination);osc.start();osc.stop(now+.31);
-  }catch{}
+function syncAudio(gesture=false){
+  audio.configure({muted:game.mute,music:game.musicEnabled,effects:game.effectsEnabled,active:!paused&&!saveStale&&!document.hidden});
+  if(gesture)audio.unlock();
 }
+for(const type of ['pointerup','keydown','click'])window.addEventListener(type,event=>{
+  if(event.isTrusted)audio.unlock();
+},{capture:true});
+document.addEventListener('visibilitychange',()=>syncAudio());
 function setPanel(name){
   if(panel==='enclosure'&&name!=='enclosure')world?.previewEnclosure(0);
   const wasDiary=panel==='book',wasCounter=panel==='counter';
@@ -732,11 +729,15 @@ function renderPanel(){
     else html=game.patrol?'<p>最近一次巡护已完成，已领取 '+patrolReward+' 金币。下一季雨停后可安排新的巡护。</p>':'<p>雨停后，溪水可能把落枝带到两座木桥附近。</p>';
   }
   if(panel==='settings')html=
-    row('游戏声音',game.mute?'已关闭':'已开启',action(game.mute?'开启声音':'关闭声音','audio'))+
+    row('游戏声音',game.mute?'已静音':'已开启',action(game.mute?'开启声音':'全部静音','audio'))+
+    row('背景音乐',game.musicEnabled?'牧场旋律 · 已开启':'已关闭',action(game.musicEnabled?'关闭音乐':'开启音乐','audioMusic'))+
+    row('游戏音效',game.effectsEnabled?'口哨与操作反馈 · 已开启':'已关闭',action(game.effectsEnabled?'关闭音效':'开启音效','audioEffects'))+
     '<details class="settings-section"><summary>操作说明</summary><p>用 WASD 或方向键移动，滚轮缩放。触屏可以点地移动、拖曳转动视角，或双指缩放。</p></details>'+
     stack(action('重看开场','replayOpening'))+
     '<section class="settings-about" aria-label="开发者信息"><h3>开发者信息</h3><dl><div><dt>开发协作</dt><dd>Codex</dd></div><div><dt>3D 引擎</dt><dd>Three.js</dd></div><div><dt>当前版本</dt><dd><strong>v'+releaseVersion+'</strong></dd></div></dl></section>'+
     '<details class="settings-section" open><summary>更新日志</summary><strong class="release-version">v'+releaseVersion+'</strong><ul>'+
+    '<li>加入原创牧场背景音乐，以及口哨、归圈、剪毛、交易和麦芽指令等音效。音乐与音效可在设置中单独开关。</li></ul>'+
+    '<strong class="release-version">v0.5.5</strong><ul>'+
     '<li>修复窄屏 WebKit 在开场或清晨过渡结束后可能压缩牧场画面的问题，触屏和地图可继续使用。</li></ul>'+
     '<strong class="release-version">v0.5.4</strong><ul>'+
     '<li>小地图标出狼的位置和麦芽的值守状态。麦芽巡逻时，小地图用蓝色虚线显示圈门前的巡逻路线。</li></ul>'+
@@ -932,20 +933,30 @@ function advance(acceptWork=false){
   const building=game.enclosure.pending;
   const previousPatrol=game.patrol;
   if(!gameApi.evening(game))return;
-  selected=null;setPanel(panel);save();updateUi();tone();
+  selected=null;setPanel(panel);save();updateUi();audio.play('dawn');
   startDawn(building?enclosure.enclosureProjects[building-1].name+'完工。当前可住 '+gameApi.capacity(game)+' 只羊。':
     game.patrol!==previousPatrol?'雨停了，桥边有落枝。可打开「溪边巡护」查看。':
     mushroomsOnNextDay?(game.dogOwned?'雨停了，树林长出了蘑菇。可以派麦芽去采。':'雨停了，树林长出了蘑菇。领养麦芽后可派它采集。'):'');
 }
 function whistle(){
+  if(game.rank<2||game.seconds-game.whistleAt<5||paused||scene||saveStale)return;
+  audio.play('whistle');
   if(!gameApi.whistle(game)){notify('附近没有能回应口哨的羊。');return;}
-  tone('whistle');notify('附近的羊正在跟随你。你可以带它们去草场、水槽或圈门。');save();updateUi();
+  notify('附近的羊正在跟随你。你可以带它们去草场、水槽或圈门。');save();updateUi();
 }
 const fail='现在还无法完成这项操作。';
+const actionSounds={
+  feed:'feed',extra:'feed',meal:'feed',feedHay:'feed',waterPen:'water',grind:'feed',
+  shear:'shear',shearFlock:'shear',sell:'coins',order:'coins',sellSurplus:'coins',cropOrder:'coins',
+  deliverSupply:'coins',sellMushrooms:'coins',buyLand:'coins',
+  build:'gate',commission:'gate',toggleSideGate:'gate',close:'gate',pet:'sheep',soothe:'sheep',
+  adoptDog:'dog',guard:'dog',trail:'dog',forageMushrooms:'dog',pair:'dawn',promote:'dawn',
+};
 function runAction(name,v){
   if(saveStale||scene)return;
   let result=true;
   let message='';
+  let cue=actionSounds[name];
   const id=Number(v);
   switch(name){
     case 'diaryChapter':openDiaryChapter(id);return;
@@ -1113,6 +1124,7 @@ function runAction(name,v){
       result=gameApi.setNightDefense(game,v);
       if(result){
         command=0;
+        if(v==='patrol'&&game.nightWatch.patrol)cue='dog';
         message=v==='light'?(game.nightWatch.lit?'圈门的巡查灯已点亮。':'巡查灯已熄灭。'):
           (game.nightWatch.patrol?'麦芽去圈门外巡逻了。':'麦芽结束巡逻，回到你身边。');
       }
@@ -1127,7 +1139,7 @@ function runAction(name,v){
     }
     case 'adoptDog':{
       result=gameApi.adoptDog(game);
-      if(result){message='犬舍建好了，麦芽加入牧场。';tone();}
+      if(result)message='犬舍建好了，麦芽加入牧场。';
       break;
     }
     case 'openBuild':openPanel('build');break;
@@ -1139,7 +1151,6 @@ function runAction(name,v){
       if(result){
         message='已购入'+gameApi.lands.find(land=>land.id===v).name+'。';
         toggleAtlas(true);
-        tone();
       }
       break;
     }
@@ -1182,6 +1193,7 @@ function runAction(name,v){
       const previousBond=game.pup.bond;
       message=gameApi.interactDog(game,v);result=!message;
       if(result){
+        if(['call','fetch','treat'].includes(v))cue='dog';
         const gain=game.pup.bond-previousBond;
         message={pet:'麦芽开心地摇着尾巴',treat:'麦芽吃了零食',fetch:'球丢出去了，麦芽去捡了',stay:'麦芽会在这里等你',call:'麦芽向你跑来了'}[v]+(gain?'，亲密度 +'+gain:'')+'。';
       }
@@ -1211,18 +1223,20 @@ function runAction(name,v){
       if(result&&name==='guard')message=game.nightWatch?.patrol?'麦芽去圈门外巡逻了。':'麦芽正在圈门外警戒。';
       if(result&&name==='close'){message='羊群平安，狼退回了林地。';if(panel==='event')setPanel(panel);}
       break;
-    case 'audio':game.mute=!game.mute;break;
+    case 'audio':game.mute=!game.mute;syncAudio(true);break;
+    case 'audioMusic':game.musicEnabled=!game.musicEnabled;syncAudio(true);break;
+    case 'audioEffects':game.effectsEnabled=!game.effectsEnabled;syncAudio(true);break;
     case 'replayOpening':startOpening(true);return;
     case 'resume':pause(false);break;
     case 'reset':result=gameApi.resetFlock(game);message=result?'未归圈的羊已回到出发草地。':'先处理当前的寻羊事件。';break;
   }
   if(message||!result)notify(message||fail);
-  if(result&&['build','order','promote','pair','close','shear'].includes(name))tone();
+  if(result&&cue)audio.play(name==='promote'&&game.event?.type==='wolf'?'alert':cue);
   save();updateUi();if(panel)renderPanel();
   if(result&&name==='build'&&v==='warm'&&panel==='event')$('panel-body').querySelector('[data-action="light"]')?.focus({preventScroll:true});
 }
 function pause(to){
-  paused=to;keys.clear();
+  paused=to;keys.clear();syncAudio();
   if(to)openPanel('settings');
   else if(panel==='settings')setPanel('settings');
   updateUi();
@@ -1428,7 +1442,7 @@ $('water-placement-confirm').onclick=()=>{
   mapDialog.close();save();updateUi();
   if(panel)renderPanel();
   if(panel==='build')$('panel-body').querySelector('[data-action="planWater"]')?.focus();
-  tone();notify(point.name+'已建好，附近的羊可以自行去喝水。');
+  audio.play('gate');notify(point.name+'已建好，附近的羊可以自行去喝水。');
 };
 $('open-world-map').onclick=openWorldMap;
 $('map-shortcut').onclick=openWorldMap;
@@ -1501,10 +1515,11 @@ for(const surface of [$('panel-body'),$('diary-page'),$('shop-counter-body')]){
     }
     if(error){notify(error);return;}
     if(feedback)notify(feedback);
+    if(type==='buy'||type==='sell')audio.play('coins');
     save();updateUi();if(panel)renderPanel();
   });
 }
-for(const b of document.querySelectorAll('[data-panel]'))b.addEventListener('click',()=>{if(paused)paused=false;if(b.dataset.panel==='care')selected=null;setPanel(b.dataset.panel);updateUi();});
+for(const b of document.querySelectorAll('[data-panel]'))b.addEventListener('click',()=>{if(paused){paused=false;syncAudio();}if(b.dataset.panel==='care')selected=null;setPanel(b.dataset.panel);updateUi();});
 $('close-panel').onclick=()=>{if(paused)pause(false);else if(panel)setPanel(panel);};
 $('pause').onclick=()=>pause(!paused);
 $('settings').onclick=()=>paused?openPanel('settings'):setPanel('settings');
@@ -1596,7 +1611,7 @@ canvas.addEventListener('pointerup',e=>{
   const groundOnly=e.pointerType==='touch'&&game.rank===1;
   const p=world?.pick(e,game,{groundOnly});if(!p)return;
   if(command){
-    if(gameApi.sendDog(game,p.x,p.z,command)){notify('麦芽出发了。');tone();}else notify('麦芽暂时无法执行。');
+    if(gameApi.sendDog(game,p.x,p.z,command)){notify('麦芽出发了。');audio.play('dog');}else notify('麦芽暂时无法执行。');
     command=0;updateUi();return;
   }
   const clue=game.event?.sites?.[game.event.clue];
@@ -1652,17 +1667,18 @@ function frame(now){
     const returning=game.runningIn;
     const before={x:game.player.x,z:game.player.z},eventBefore=game.event,fetchBefore=game.pup.fetch,mushroomsBefore=game.mushrooms;
     if(gameApi.step(game,dt,{x:x/n,z:z/n})){
-      notify(returning&&!game.event?'羊群已归圈，可以结束今天。':'羊群已归圈。');tone();save();
+      notify(returning&&!game.event?'羊群已归圈，可以结束今天。':'羊群已归圈。');audio.play('gate');save();
       if(panel)renderPanel();
     }
     game.player.motion=gameApi.dist(before,game.player)>.006;
     if(fetchBefore?.returning&&!game.pup.fetch&&game.seconds-fetchBefore.start<=24){notify('麦芽把球叼回来了。');save();}
     if(game.mushrooms>mushroomsBefore){
-      notify('麦芽带回了 '+(game.mushrooms-mushroomsBefore)+' 朵蘑菇。');tone();save();
+      notify('麦芽带回了 '+(game.mushrooms-mushroomsBefore)+' 朵蘑菇。');audio.play('dawn');save();
       if(panel==='dog')renderPanel();
     }
     if(game.event!==eventBefore){
       const wolf=game.event?.type==='wolf';
+      if(wolf||game.event?.afterWolf)audio.play('alert');
       notify(wolf?'林边有狼。点亮圈门灯，派麦芽巡逻，再把羊赶回圈。':
         game.event?.afterWolf?'受惊的羊躲进了草丛，循线索找它回来。':'走失的羊平安回到牧场。');
       save();
@@ -1688,6 +1704,7 @@ expandAssignment(assignmentDefault());
 compactAssignment.addEventListener('change',()=>expandAssignment(assignmentDefault()));
 $('assignment-toggle').onclick=()=>expandAssignment($('assignment-detail').hidden);
 syncMinimap();
+syncAudio();
 if(game.rank===1&&matchMedia('(pointer:coarse) and (orientation:portrait)').matches)setFollowView(true);
 updateUi();
 if(firstOpening)startOpening();
