@@ -761,6 +761,7 @@ export function createWorld(canvas){
   let cameraShot=null,shotTime=0;
   let atCounter=false,shopGreetsAt=Infinity,counterView;
   const focus=new T.Vector3(.5,0,0);
+  let pannedFocus=null;
   const projected=new T.Vector3();
   const desiredFocus=new T.Vector3();
   const ray=new T.Raycaster(), pointer=new T.Vector2();
@@ -963,7 +964,8 @@ export function createWorld(canvas){
     desiredFocus.set(near?anchor.x:atlas?mapBounds.center:Math.max(0,x-31)*.85+Math.min(0,x+37)*.85-3,
       observe==='dog'?.71:observe==='player'?1.0:observe==='sheep'&&s?1.0:0,
       near?anchor.z:atlas?mapBounds.centerZ:Math.max(0,z-15)*.9+Math.min(0,z+19)*.88);
-    if(snapFocus||focus.distanceToSquared(desiredFocus)<.00025)focus.copy(desiredFocus);
+    if(pannedFocus)focus.copy(pannedFocus);
+    else if(snapFocus||focus.distanceToSquared(desiredFocus)<.00025)focus.copy(desiredFocus);
     else focus.lerp(desiredFocus,Math.min(1,dt*5));
     snapFocus=false;
     scene.fog.near=look.near+(book?0:103);
@@ -1030,6 +1032,19 @@ export function createWorld(canvas){
     const heights=[[-1.56,-.65],[1.56,-.65],[-1.56,.65],[1.56,.65]].map(([a,b])=>height(x+a,z+b));
     return Math.max(...heights)-Math.min(...heights)<.62;
   }
+  function pan(dx,dy){
+    if(!width||!heightPx||book||atCounter||cameraShot)return false;
+    const anchor=pannedFocus??=focus.clone();
+    const scale=(camera.right-camera.left)/width;
+    // Project the screen drag onto the ground at the current camera tilt.
+    const elevation=(camera.position.y-focus.y)/camera.position.distanceTo(focus);
+    const across=dx*scale,forward=dy*scale/elevation;
+    anchor.x=T.MathUtils.clamp(anchor.x-Math.cos(angle)*across-Math.sin(angle)*forward,
+      mapBounds.center-mapBounds.halfWidth,mapBounds.center+mapBounds.halfWidth);
+    anchor.z=T.MathUtils.clamp(anchor.z+Math.sin(angle)*across-Math.cos(angle)*forward,
+      mapBounds.centerZ-mapBounds.halfDepth,mapBounds.centerZ+mapBounds.halfDepth);
+    return true;
+  }
   return {draw,pick,toScreen,troughSiteClear,
     book:on=>{if(book!==on)bookImage='';book=on;},
     shopCounter:on=>{
@@ -1038,9 +1053,10 @@ export function createWorld(canvas){
     },
     counterHotspot:()=>counterView?.hotspot(),
     turn:a=>angle+=a,
+    pan,isPanned:()=>pannedFocus!==null,
     cinematic:shot=>{cameraShot=shot;shotTime=0;snapFocus=true;},
     zoom:d=>zoom=Math.min(observe?4.35:2.35,Math.max(.72,zoom+d)),
     previewEnclosure:stage=>{previewStage=stage;},
-    inspectPlace:place=>{inspection=place;observe='place';near=true;atlas=false;snapFocus=true;zoom=2.25;angle=.34;},
-    view:mode=>{inspection=null;observe=['sheep','dog','player'].includes(mode)?mode:'';near=mode==='follow'||!!observe;snapFocus=near;atlas=mode==='atlas';zoom=observe?3.65:near?1.65:1;angle=.34;}};
+    inspectPlace:place=>{pannedFocus=null;inspection=place;observe='place';near=true;atlas=false;snapFocus=true;zoom=2.25;angle=.34;},
+    view:mode=>{snapFocus=!!pannedFocus||mode!=='ranch';pannedFocus=null;inspection=null;observe=['sheep','dog','player'].includes(mode)?mode:'';near=mode==='follow'||!!observe;atlas=mode==='atlas';zoom=observe?3.65:near?1.65:1;angle=.34;}};
 }

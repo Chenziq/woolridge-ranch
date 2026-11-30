@@ -37,6 +37,7 @@ const svg = {
   sound:'<path d="M4 10h4l5-4v12l-5-4H4Zm12-1c2 1.6 2 4.4 0 6m2.5-8.5c3.1 3 3.1 8 0 11"/>',
   mute:'<path d="M4 10h4l5-4v12l-5-4H4Zm12 0 4 4m0-4-4 4"/>',
   view:'<path d="M3 8V4h4m10 0h4v4M3 16v4h4m10 0h4v-4M6 14l3.2-4 2.2 2.3 2.8-4 3.8 5.7H6Z"/>',
+  hand:'<path d="M8.5 13V6a1.4 1.4 0 0 1 2.8 0v5.2-7a1.4 1.4 0 0 1 2.8 0v7-5.4a1.4 1.4 0 0 1 2.8 0v5.9-3a1.4 1.4 0 0 1 2.8 0V15a6 6 0 0 1-6 6h-.5a5 5 0 0 1-4.1-2.1l-3.7-5.2a1.5 1.5 0 0 1 2.1-2.1L10 14"/>',
   pin:'<path d="M18 10c0 4-6 10-6 10s-6-6-6-10a6 6 0 1 1 12 0Z"/><circle cx="12" cy="10" r="2"/>',
   plus:'<path d="M5 12h14m-7-7v14"/>',
   minus:'<path d="M5 12h14"/>',
@@ -63,6 +64,7 @@ let mapPins=[],mapLinks=[],mapPlacement=null;
 let world;
 try{world=createWorld(canvas);}catch(error){console.error(error);$('fallback').hidden=false;}
 let selected=null, panel='', command=0, paused=false, near=false, atlas=false, observing='', noticeTime, previous=performance.now(), lastWrite=0,lastUi=0, pointerDown=null;
+let grabbing=false;
 let storageWarning=false;
 const audio=createRanchAudio();
 let diaryPage=0,diaryOrigin,diarySwipe;
@@ -72,7 +74,7 @@ let shopTopic=null,shopHotspot=null,dogMenuAnchor=null;
 const diaryChapters=['放牧日程','订单','磨坊与谷仓','牧场纪事','雇工排班','四季供货'];
 const supplyPage=diaryChapters.length-1;
 const diaryLength=()=>game.free?diaryChapters.length:game.rank>=7?5:4;
-const releaseVersion='0.5.12';
+const releaseVersion='0.5.13';
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
 const openingScenes=[
   {title:'沿溪而来',story:'你沿着溪流走进山谷，来接手一座空置的老牧场。',
@@ -135,6 +137,7 @@ function showScene(kind){
   keys.clear();
   pointers.clear();
   pointerDown=null;
+  delete canvas.dataset.dragging;
   pinch=null;
   clearTimeout(noticeTime);
   show('notice',false);
@@ -751,10 +754,12 @@ function renderPanel(){
     volumeControl('music','背景音乐',action(game.musicEnabled?'关闭音乐':'开启音乐','audioMusic'))+
     volumeControl('ambience','环境音',action(game.ambienceEnabled?'关闭环境音':'开启环境音','audioAmbience'))+
     volumeControl('effects','游戏音效',action(game.effectsEnabled?'关闭音效':'开启音效','audioEffects'))+
-    '<details class="settings-section"><summary>操作说明</summary><p>用 WASD 或方向键移动，滚轮缩放。触屏可以点地移动、拖曳转动视角，或双指缩放。</p></details>'+
+    '<details class="settings-section"><summary>操作说明</summary><p>用 WASD 或方向键移动，滚轮或双指缩放。点地行走，拖动可转动视角。开启「抓手」后可拖动画面，也可以在抓手按钮上用方向键平移。</p></details>'+
     stack(action('重看开场','replayOpening'))+
     '<section class="settings-about" aria-label="开发者信息"><h3>开发者信息</h3><dl><div><dt>开发协作</dt><dd>Codex</dd></div><div><dt>3D 引擎</dt><dd>Three.js</dd></div><div><dt>当前版本</dt><dd><strong>v'+releaseVersion+'</strong></dd></div></dl></section>'+
     '<details class="settings-section" open><summary>更新日志</summary><strong class="release-version">v'+releaseVersion+'</strong><ul>'+
+    '<li>视角工具栏新增抓手，可用鼠标或手指拖动牧场画面。</li></ul>'+
+    '<strong class="release-version">v0.5.12</strong><ul>'+
     '<li>午夜后继续经营，凌晨天色渐亮。早上 08:00 起可自动日结，时钟持续运行。</li></ul>'+
     '<strong class="release-version">v0.5.11</strong><ul>'+
     '<li>时间自然走到午夜。羊群归圈、事件处理完、工人收工后自动日结。</li></ul>'+
@@ -957,7 +962,7 @@ function updateUi(){
   const pauseLabel=paused?'继续游戏':'暂停';
   if($('pause').getAttribute('aria-label')!==pauseLabel||!$('pause').firstChild){$('pause').innerHTML=icon(paused?'play':'pause');$('pause').setAttribute('aria-label',pauseLabel);}
   $('pause').dataset.paused=String(paused);
-  const hint=command?'点选羊群附近，派出麦芽 · Esc 取消':game.event?.type==='missing'?'点击金色标记附近，走近后查看线索':game.rank===1?'点草地移动 · 从羊群背后慢慢靠近':'点草地移动 · 空格吹口哨';
+  const hint=grabbing?'拖动画面 · 再点抓手退出':command?'点选羊群附近，派出麦芽 · Esc 取消':game.event?.type==='missing'?'点击金色标记附近，走近后查看线索':game.rank===1?'点草地移动 · 从羊群背后慢慢靠近':'点草地移动 · 空格吹口哨';
   $('hint').querySelector('span:last-child').textContent=hint;
   $('minimap').dataset.farming=String(game.rank>=6);
   updateWatchMap();
@@ -1624,7 +1629,7 @@ function toggleAtlas(on){
   text('view-label','牧场全景');
   $('camera').setAttribute('aria-label','切换近景');
 }
-$('atlas-view').onclick=()=>toggleAtlas(!atlas);
+$('atlas-view').onclick=()=>toggleAtlas(!atlas||world?.isPanned());
 function setFollowView(on){
   atlas=false;near=on;observing='';
   world?.view(near?'follow':'ranch');
@@ -1632,14 +1637,31 @@ function setFollowView(on){
   text('view-label',near?'跟随视角':'牧场全景');
   $('camera').setAttribute('aria-label',near?'切换全景':'切换近景');
 }
-$('camera').onclick=()=>setFollowView(!near);
+$('camera').onclick=()=>setFollowView(!near||world?.isPanned());
+function setGrab(on){
+  grabbing=on;
+  pointerDown=null;
+  delete canvas.dataset.dragging;
+  canvas.dataset.grab=String(on);
+  $('grab-view').setAttribute('aria-pressed',String(on));
+  $('pasture-labels').inert=on;
+  updateUi();
+}
+function panView(dx,dy){
+  if(!world?.pan(dx,dy))return;
+  text('view-label','自由视角');
+  $('camera').setAttribute('aria-label','回到跟随视角');
+}
+$('grab-view').disabled=!world;
+$('grab-view').onclick=()=>setGrab(!grabbing);
 $('plus').onclick=()=>world?.zoom(.19);
 $('minus').onclick=()=>world?.zoom(-.19);
 const moveKeys=new Set(['w','a','s','d','arrowup','arrowleft','arrowdown','arrowright']);
+const panKeys={arrowup:[0,36],arrowdown:[0,-36],arrowleft:[36,0],arrowright:[-36,0]};
 window.addEventListener('keydown',e=>{
   if(saveStale||scene||e.metaKey||e.ctrlKey||e.altKey||mapDialog.open)return;
   const k=e.key.toLowerCase();
-  if(k==='escape'){keys.clear();command=0;if(panel==='counter')runAction('exitShop','');else if(paused)pause(false);else if(panel)setPanel(panel);updateUi();return;}
+  if(k==='escape'){keys.clear();command=0;if(panel==='counter')runAction('exitShop','');else if(paused)pause(false);else if(panel)setPanel(panel);else if(grabbing)setGrab(false);updateUi();return;}
   if(e.target instanceof Element&&e.target.closest('input,select,textarea')&&k!=='tab')return;
   if(panel==='book'||panel==='counter'){
     if(panel==='book'&&(k==='arrowleft'||k==='arrowright')&&!e.target.closest('summary')){e.preventDefault();turnDiary(k==='arrowleft'?-1:1);}
@@ -1651,6 +1673,7 @@ window.addEventListener('keydown',e=>{
     }
     return;
   }
+  if(grabbing&&!paused&&panKeys[k]&&(e.target===canvas||e.target===$('grab-view'))){e.preventDefault();panView(...panKeys[k]);return;}
   if(moveKeys.has(k)){if(!paused){e.preventDefault();keys.add(k);}return;}
   if(e.code==='Space'&&!e.target.closest('button')&&!paused){e.preventDefault();if(!e.repeat&&game.rank>=2)whistle();}
 });
@@ -1663,6 +1686,7 @@ canvas.addEventListener('pointerdown',e=>{
   pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
   canvas.setPointerCapture(e.pointerId);
   if(pointers.size===2){
+    delete canvas.dataset.dragging;
     const [a,b]=pointers.values();pinch=Math.hypot(a.x-b.x,a.y-b.y);pointerDown=null;return;
   }
   if(pointers.size===1)pointerDown={id:e.pointerId,x:e.clientX,y:e.clientY,moved:false};
@@ -1676,15 +1700,25 @@ canvas.addEventListener('pointermove',e=>{
   if(!pointerDown||e.pointerId!==pointerDown.id)return;
   const dx=e.clientX-pointerDown.x,dy=e.clientY-pointerDown.y;
   if(pointerDown.moved||Math.hypot(dx,dy)>7){
-    world?.turn(-dx*.006);Object.assign(pointerDown,{x:e.clientX,y:e.clientY,moved:true});
+    if(grabbing){canvas.dataset.dragging='true';panView(dx,dy);}
+    else world?.turn(-dx*.006);
+    Object.assign(pointerDown,{x:e.clientX,y:e.clientY,moved:true});
   }
 });
-canvas.addEventListener('pointercancel',e=>{pointers.delete(e.pointerId);pointerDown=null;pinch=null;});
+function cancelPointer(e){
+  if(!pointers.delete(e.pointerId))return;
+  if(pointerDown?.id===e.pointerId)pointerDown=null;
+  if(pointers.size<2)pinch=null;
+  delete canvas.dataset.dragging;
+}
+canvas.addEventListener('pointercancel',cancelPointer);
+canvas.addEventListener('lostpointercapture',cancelPointer);
 canvas.addEventListener('pointerup',e=>{
   pointers.delete(e.pointerId);if(pointers.size<2)pinch=null;
   if(!pointerDown||e.pointerId!==pointerDown.id)return;
   const moved=pointerDown.moved;pointerDown=null;
-  if(moved||paused)return;
+  delete canvas.dataset.dragging;
+  if(moved||grabbing||paused)return;
   const groundOnly=e.pointerType==='touch'&&game.rank===1;
   const p=world?.pick(e,game,{groundOnly});if(!p)return;
   if(command){

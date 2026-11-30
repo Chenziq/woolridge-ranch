@@ -73,6 +73,11 @@ canvas{width:100%;height:100%;display:block;touch-action:none;cursor:crosshair}
 .view{display:flex;align-items:center;gap:.4rem;position:absolute;right:1.2rem;bottom:1.03rem}
 .view button{background:var(--paper);box-shadow:0 3px 11px #53472a20;font-size:.76rem}
 .view button:not(.circle){border-radius:24px}
+#grab-view{min-height:44px;white-space:nowrap}
+#grab-view[aria-pressed=true]{background:#526b49;color:#fffbed}
+#world[data-grab=true]{cursor:grab}
+#world[data-dragging=true]{cursor:grabbing}
+.playfield:has(#world[data-grab=true]) .pasture-tag{pointer-events:none}
 .world-caption{position:absolute;bottom:1.65rem;left:1.4rem;display:flex;gap:.35rem;align-items:center;font-size:.81rem;color:#526147;text-shadow:0 0 8px #fff9e8;pointer-events:none}
 .panel{--panel-top:4.2rem;--panel-bottom:4rem;z-index:3;right:1.1rem;top:var(--panel-top);max-height:calc(100% - var(--panel-top) - var(--panel-bottom));width:min(348px,calc(100% - 2.2rem));padding:1rem .95rem .75rem;display:flex;flex-direction:column}
 .panel-header{display:flex;align-items:center;justify-content:space-between;padding:0 .14rem .57rem;border-bottom:1px solid var(--rim);gap:.5rem}
@@ -188,6 +193,9 @@ canvas{width:100%;height:100%;display:block;touch-action:none;cursor:crosshair}
   .brand-mark,.date .weather-label{display:none}
   .header{gap:.28rem;padding-inline:.45rem}
   .header-tools button.circle{width:38px}
+  .view{gap:.2rem}
+  .view button:not(.circle){padding-inline:.38rem;white-space:nowrap}
+  #camera [data-icon=view]{display:none}
 }
 @media(max-height:480px) and (orientation:landscape){
   .header{min-height:49px;padding-block:.25rem}
