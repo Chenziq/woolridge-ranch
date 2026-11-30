@@ -72,7 +72,7 @@ let shopTopic=null,shopHotspot=null,dogMenuAnchor=null;
 const diaryChapters=['放牧日程','订单','磨坊与谷仓','牧场纪事','雇工排班','四季供货'];
 const supplyPage=diaryChapters.length-1;
 const diaryLength=()=>game.free?diaryChapters.length:game.rank>=7?5:4;
-const releaseVersion='0.5.7';
+const releaseVersion='0.5.8';
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
 const openingScenes=[
   {title:'沿溪而来',story:'你沿着溪流走进山谷，来接手一座空置的老牧场。',
@@ -194,13 +194,21 @@ $('scene-next').onclick=()=>{
 $('scene-skip').onclick=finishScene;
 sceneDialog.addEventListener('cancel',event=>{event.preventDefault();finishScene();});
 function syncAudio(gesture=false){
-  audio.configure({muted:game.mute,music:game.musicEnabled,effects:game.effectsEnabled,ambience:game.ambienceEnabled,active:!paused&&!saveStale&&!document.hidden});
+  audio.configure({muted:game.mute,music:game.musicEnabled,effects:game.effectsEnabled,ambience:game.ambienceEnabled,volumes:game.audioVolumes,active:!paused&&!saveStale&&!document.hidden});
   if(gesture)audio.unlock();
 }
 for(const type of ['pointerup','keydown','click'])window.addEventListener(type,event=>{
   if(event.isTrusted)audio.unlock();
 },{capture:true});
 document.addEventListener('visibilitychange',()=>syncAudio());
+function volumeControl(channel,label,toggle){
+  const volume=game.audioVolumes[channel];
+  const id='volume-'+channel;
+  return '<div class="audio-channel"><label for="'+id+'">'+label+'</label>'+toggle+
+    '<div class="audio-level"><input id="'+id+'" type="range" min="0" max="100" step="1" value="'+volume+
+    '" data-volume="'+channel+'" aria-label="'+label+'音量" aria-valuetext="'+volume+
+    '%"><output id="'+id+'-reading" for="'+id+'" aria-hidden="true">'+volume+'%</output></div></div>';
+}
 function setPanel(name){
   if(panel==='enclosure'&&name!=='enclosure')world?.previewEnclosure(0);
   const wasDiary=panel==='book',wasCounter=panel==='counter';
@@ -730,13 +738,15 @@ function renderPanel(){
   }
   if(panel==='settings')html=
     row('游戏声音',game.mute?'已静音':'已开启',action(game.mute?'开启声音':'全部静音','audio'))+
-    row('背景音乐',game.musicEnabled?'牧场旋律 · 已开启':'已关闭',action(game.musicEnabled?'关闭音乐':'开启音乐','audioMusic'))+
-    row('游戏音效',game.effectsEnabled?'口哨与操作反馈 · 已开启':'已关闭',action(game.effectsEnabled?'关闭音效':'开启音效','audioEffects'))+
-    row('环境音',game.ambienceEnabled?'鸟鸣、草声、雨声与虫鸣':'已关闭',action(game.ambienceEnabled?'关闭环境音':'开启环境音','audioAmbience'))+
+    volumeControl('music','背景音乐',action(game.musicEnabled?'关闭音乐':'开启音乐','audioMusic'))+
+    volumeControl('ambience','环境音',action(game.ambienceEnabled?'关闭环境音':'开启环境音','audioAmbience'))+
+    volumeControl('effects','游戏音效',action(game.effectsEnabled?'关闭音效':'开启音效','audioEffects'))+
     '<details class="settings-section"><summary>操作说明</summary><p>用 WASD 或方向键移动，滚轮缩放。触屏可以点地移动、拖曳转动视角，或双指缩放。</p></details>'+
     stack(action('重看开场','replayOpening'))+
     '<section class="settings-about" aria-label="开发者信息"><h3>开发者信息</h3><dl><div><dt>开发协作</dt><dd>Codex</dd></div><div><dt>3D 引擎</dt><dd>Three.js</dd></div><div><dt>当前版本</dt><dd><strong>v'+releaseVersion+'</strong></dd></div></dl></section>'+
     '<details class="settings-section" open><summary>更新日志</summary><strong class="release-version">v'+releaseVersion+'</strong><ul>'+
+    '<li>背景音乐、环境音和游戏音效可分别调节音量，刷新后会记住设置。</li></ul>'+
+    '<strong class="release-version">v0.5.7</strong><ul>'+
     '<li>加入昼夜和天气环境音。白天有鸟鸣和风吹草地声，雨天有雨声，晴夜有虫鸣。吹口哨时会自动压低环境音。</li></ul>'+
     '<strong class="release-version">v0.5.6</strong><ul>'+
     '<li>加入原创牧场背景音乐，以及口哨、归圈、剪毛、交易和麦芽指令等音效。音乐与音效可在设置中单独开关。</li></ul>'+
@@ -1482,6 +1492,18 @@ $('diary-page').addEventListener('pointerup',e=>{
   if(Math.abs(dx)>48&&Math.abs(dx)>Math.abs(dy)*1.45)turnDiary(dx<0?1:-1);
 });
 $('diary-page').addEventListener('pointercancel',()=>{diarySwipe=null;});
+$('panel-body').addEventListener('input',event=>{
+  const input=event.target,channel=input.dataset.volume;
+  if(!channel||panel!=='settings'||saveStale)return;
+  game.audioVolumes[channel]=input.valueAsNumber;
+  const reading=input.value+'%';
+  text(input.id+'-reading',reading);
+  input.setAttribute('aria-valuetext',reading);
+  syncAudio();
+});
+$('panel-body').addEventListener('change',event=>{
+  if(event.target.dataset.volume)save();
+});
 $('panel-body').addEventListener('click',e=>{
   const b=e.target.closest('[data-action]');
   if(b)runAction(b.dataset.action,b.dataset.value);

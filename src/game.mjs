@@ -213,12 +213,13 @@ function sheepModel(id,{parents=null,coat=id%4,sex=id%3===2?'公':'母',x=14,z=-
   return {id,name:names[id]||'羊羊 '+(id+1-seedNames),coat,sex,parents,age:parents?0:7,bond:parents?2:14,temper:['温顺','机敏','好奇'][id%3],comfort:76,
     pregnancy:null,recovery:0,hunger:parents?20:35+id%4*7,thirst:parents?16:27+id%4*5,x,z,vx:0,vz:0,heading:Math.PI,mood:0,guided:0,wool:parents?0:68+id%3*11,home:!!parents,missing:false};
 }
+const defaultVolumes={music:100,ambience:100,effects:100};
 export function newGame(){
   const game={version:2,rank:1,day:1,season:0,seasonDay:1,weather:'sun',coins:0,wool:0,dog:0,dogOwned:false,pen:0,pasture:0,
     built:{},projects:{bridge:0,orchard:0,trough:0},sheep:spots.slice(0,4).map(([x,z],i)=>sheepModel(i,{x,z})),boarded:[],
     player:{x:12.7,z:8.5,heading:Math.PI,target:null},pup:{x:11.5,z:9.1,heading:Math.PI,command:null,readyAt:0,bond:14},
     task:task(),seconds:0,reward:false,fed:false,order:false,event:null,lastEvent:-5,plot:0,forage:[84,88,78,90,95,94,91,96],pastureWear:[],soilDryness:0,herdPlot:null,waterStop:null,land:{},
-    nightWatch:null,wildGrowth:0,wildGrassWear:{},builtTroughs:[],whistleAt:-10,mute:false,musicEnabled:true,effectsEnabled:true,ambienceEnabled:true,nextId:4,free:false,firstPair:false,runningIn:false,grain:0,meal:0,hay:0,mushrooms:0,mushroomPatches:{},rainForMushrooms:false,diary:[]};
+    nightWatch:null,wildGrowth:0,wildGrassWear:{},builtTroughs:[],whistleAt:-10,mute:false,musicEnabled:true,effectsEnabled:true,ambienceEnabled:true,audioVolumes:{...defaultVolumes},nextId:4,free:false,firstPair:false,runningIn:false,grain:0,meal:0,hay:0,mushrooms:0,mushroomPatches:{},rainForMushrooms:false,diary:[]};
   initializeFarm(game);
   initializeEnclosure(game);
   return game;
@@ -227,6 +228,11 @@ export function upgradeSave(game){
   game.musicEnabled??=true;
   game.effectsEnabled??=true;
   game.ambienceEnabled??=game.effectsEnabled;
+  const volumes=game.audioVolumes;
+  game.audioVolumes=Object.fromEntries(Object.entries(defaultVolumes).map(([channel,fallback])=>{
+    const value=volumes?.[channel];
+    return [channel,Number.isFinite(value)?clamp(Math.round(value),0,100):fallback];
+  }));
   game.nightWatch??=null;
   game.grain??=0;
   game.meal??=0;

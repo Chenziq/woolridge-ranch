@@ -196,12 +196,12 @@ function renderAmbience(OfflineContext,profile){
 }
 
 export function createRanchAudio(){
-  let context,bus,ambienceBus,noise,track,rendering,resuming,playback,offset=0;
+  let context,bus,musicBus,ambienceBus,ambienceVolume,noise,track,rendering,resuming,playback,offset=0;
   let environment=null,ambienceVoice=null;
   const ambienceTracks=new Map(),ambienceJobs=new Set();
-  let state={muted:true,music:true,effects:true,ambience:true,active:true};
+  let state={muted:true,music:true,effects:true,ambience:true,active:true,volumes:{music:100,ambience:100,effects:100}};
   const wantsMusic=()=>!state.muted&&state.music&&state.active;
-  const wantsEffects=()=>!state.muted&&state.effects&&state.active;
+  const wantsEffects=()=>!state.muted&&state.effects&&state.active&&state.volumes.effects>0;
   const wantsAmbience=()=>!state.muted&&state.ambience&&state.active&&environment!==null;
   function updateMusic(){
     if(!context)return;
@@ -229,7 +229,7 @@ export function createRanchAudio(){
     source.buffer=track;source.loop=true;
     gain.gain.setValueAtTime(quiet,now);
     gain.gain.setTargetAtTime(.52,now,.07);
-    source.connect(gain).connect(context.destination);
+    source.connect(gain).connect(musicBus);
     source.start(now,offset);
     playback={source,gain,start:now};
   }
@@ -277,7 +277,12 @@ export function createRanchAudio(){
   }
   function configure(next){
     state=next;
-    if(bus)bus.gain.setTargetAtTime(wantsEffects()?.74:quiet,context.currentTime,.016);
+    if(context){
+      const now=context.currentTime;
+      musicBus.gain.setTargetAtTime(state.volumes.music/100,now,.025);
+      ambienceVolume.gain.setTargetAtTime(state.volumes.ambience/100,now,.025);
+      bus.gain.setTargetAtTime(wantsEffects()?.74*state.volumes.effects/100:0,now,.016);
+    }
     updateSound();
   }
   function unlock(){
@@ -290,8 +295,12 @@ export function createRanchAudio(){
         context.addEventListener('statechange',updateSound);
         bus=context.createGain();
         bus.connect(context.destination);
+        musicBus=context.createGain();
+        musicBus.connect(context.destination);
+        // Keep the whistle envelope independent of the player's ambience level.
         ambienceBus=context.createGain();
-        ambienceBus.connect(context.destination);
+        ambienceVolume=context.createGain();
+        ambienceBus.connect(ambienceVolume).connect(context.destination);
         noise=makeNoise(context);
         configure(state);
       }
