@@ -15,8 +15,8 @@ function note(context,out,time,{from,to=from,duration=.25,level=.1,type='sine',a
   osc.start(time);osc.stop(end+.006);
 }
 
-function makeNoise(context){
-  const buffer=context.createBuffer(1,Math.ceil(context.sampleRate*.55),context.sampleRate);
+function makeNoise(context,duration=.55){
+  const buffer=context.createBuffer(1,Math.ceil(context.sampleRate*duration),context.sampleRate);
   const data=buffer.getChannelData(0);
   let seed=139047;
   for(let i=0;i<data.length;i++){
@@ -139,11 +139,70 @@ const effects={
   },
 };
 
+const ambienceDurations={field:22,rain:15,night:18};
+const ambienceLevel=.29;
+
+function renderAmbience(OfflineContext,profile){
+  const sampleRate=22050,length=ambienceDurations[profile];
+  const context=new OfflineContext(1,length*sampleRate,sampleRate);
+  const output=context.createGain(),source=context.createBufferSource();
+  const filter=context.createBiquadFilter(),bed=context.createGain();
+  const noise=makeNoise(context,length);
+  const beds={
+    field:{frequency:740,levels:[.18,.31,.19,.36,.21,.16]},
+    rain:{frequency:1640,levels:[.22,.25,.23,.24,.21,.22]},
+    night:{frequency:520,levels:[.095,.12,.09,.13,.105,.095]},
+  };
+  output.connect(context.destination);
+  source.buffer=noise;
+  filter.type='bandpass';filter.frequency.value=beds[profile].frequency;filter.Q.value=.62;
+  source.connect(filter).connect(bed).connect(output);
+  const levels=beds[profile].levels;
+  bed.gain.setValueAtTime(levels[0],0);
+  for(const [i,value] of levels.entries()){
+    if(i)bed.gain.linearRampToValueAtTime(value,length*i/(levels.length-1));
+  }
+  output.gain.setValueAtTime(quiet,0);
+  output.gain.linearRampToValueAtTime(1,.12);
+  output.gain.setValueAtTime(1,length-.13);
+  output.gain.linearRampToValueAtTime(quiet,length);
+  source.start();
+
+  if(profile==='field'){
+    for(const [at,hz] of [[1.15,2120],[6.4,1840],[12.9,2440],[18.1,1980]]){
+      note(context,output,at,{from:hz*.88,to:hz*1.13,duration:.19,level:.155,attack:.023});
+      note(context,output,at+.22,{from:hz*1.27,to:hz,duration:.16,level:.141,attack:.019});
+      note(context,output,at+.42,{from:hz,to:hz*1.35,duration:.125,level:.084,attack:.013});
+    }
+    for(const [at,hz] of [[3.5,1050],[10.2,1330],[15,810],[19.25,1180]]){
+      rustle(context,output,noise,at,hz,.39,.12);
+    }
+  }
+  if(profile==='rain'){
+    for(const [i,at] of [.52,1.74,2.21,3.82,5.15,6.04,7.84,8.32,9.49,11.2,12.64,13.18,14.17].entries()){
+      rustle(context,output,noise,at,1790+(i*657)%1830,.057+i%3*.02,.12+i%3*.026);
+    }
+  }
+  if(profile==='night'){
+    for(const [i,at] of [.85,2.4,4.3,6.65,8.05,10.2,12.1,14.3,15.85,17.1].entries()){
+      const hz=i%2?3120:3670;
+      for(let pulse=0;pulse<4+i%2;pulse++){
+        const time=at+pulse*.047;
+        note(context,output,time,{from:hz,to:hz*.986,duration:.037,level:.098,attack:.006});
+      }
+    }
+  }
+  return context.startRendering();
+}
+
 export function createRanchAudio(){
-  let context,bus,noise,track,rendering,resuming,playback,offset=0;
-  let state={muted:true,music:true,effects:true,active:true};
+  let context,bus,ambienceBus,noise,track,rendering,resuming,playback,offset=0;
+  let environment=null,ambienceVoice=null;
+  const ambienceTracks=new Map(),ambienceJobs=new Set();
+  let state={muted:true,music:true,effects:true,ambience:true,active:true};
   const wantsMusic=()=>!state.muted&&state.music&&state.active;
   const wantsEffects=()=>!state.muted&&state.effects&&state.active;
+  const wantsAmbience=()=>!state.muted&&state.ambience&&state.active&&environment!==null;
   function updateMusic(){
     if(!context)return;
     const now=context.currentTime;
@@ -174,36 +233,88 @@ export function createRanchAudio(){
     source.start(now,offset);
     playback={source,gain,start:now};
   }
+  function fadeAmbience(now,fade){
+    if(!ambienceVoice)return;
+    ambienceVoice.gain.gain.cancelScheduledValues(now);
+    ambienceVoice.gain.gain.setTargetAtTime(quiet,now,fade);
+    ambienceVoice.source.stop(now+fade*5);
+    ambienceVoice=null;
+  }
+  function updateAmbience(){
+    if(!ambienceBus)return;
+    const now=context.currentTime;
+    if(!wantsAmbience()){fadeAmbience(now,.06);return;}
+    if(context.state!=='running'||ambienceVoice?.profile===environment)return;
+    const profile=environment,buffer=ambienceTracks.get(profile);
+    const OfflineContext=window.OfflineAudioContext||window.webkitOfflineAudioContext;
+    if(!buffer){
+      if(!ambienceJobs.has(profile)&&OfflineContext){
+        ambienceJobs.add(profile);
+        Promise.resolve().then(()=>renderAmbience(OfflineContext,profile)).then(rendered=>{
+          ambienceTracks.set(profile,rendered);updateAmbience();
+        }).catch(()=>{});
+      }
+      return;
+    }
+    fadeAmbience(now,.20);
+    const source=context.createBufferSource(),gain=context.createGain();
+    source.loop=true;source.buffer=buffer;
+    gain.gain.setValueAtTime(quiet,now);
+    gain.gain.setTargetAtTime(ambienceLevel,now,.24);
+    source.connect(gain).connect(ambienceBus);
+    source.start(now);
+    ambienceVoice={source,gain,profile};
+  }
+  function updateSound(){
+    updateMusic();
+    updateAmbience();
+  }
+  function setEnvironment(sky,night){
+    const profile=sky==='rain'?'rain':night?(sky==='sun'?'night':null):'field';
+    if(profile===environment)return;
+    environment=profile;
+    updateAmbience();
+  }
   function configure(next){
     state=next;
     if(bus)bus.gain.setTargetAtTime(wantsEffects()?.74:quiet,context.currentTime,.016);
-    updateMusic();
+    updateSound();
   }
   function unlock(){
-    if(!wantsMusic()&&!wantsEffects())return;
+    if(!wantsMusic()&&!wantsEffects()&&!wantsAmbience())return;
     const AudioContext=window.AudioContext||window.webkitAudioContext;
     if(!AudioContext)return;
     try{
       if(!context){
         context=new AudioContext();
-        context.addEventListener('statechange',updateMusic);
+        context.addEventListener('statechange',updateSound);
         bus=context.createGain();
         bus.connect(context.destination);
+        ambienceBus=context.createGain();
+        ambienceBus.connect(context.destination);
         noise=makeNoise(context);
         configure(state);
       }
-      if(context.state==='running'){updateMusic();return;}
-      if(!resuming)resuming=context.resume().then(updateMusic,()=>{}).finally(()=>{resuming=null;});
+      if(context.state==='running'){updateSound();return;}
+      if(!resuming)resuming=context.resume().then(updateSound,()=>{}).finally(()=>{resuming=null;});
     }catch{}
   }
   function play(name){
     const sound=effects[name];
     if(!sound||!wantsEffects()||!context)return;
     const schedule=()=>{
-      if(wantsEffects()&&context.state==='running')sound(context,bus,noise,context.currentTime+.008);
+      if(!wantsEffects()||context.state!=='running')return;
+      const now=context.currentTime;
+      if(name==='whistle'){
+        const volume=ambienceBus.gain;
+        volume.cancelScheduledValues(now);
+        volume.setTargetAtTime(.17,now,.018);
+        volume.setTargetAtTime(1,now+.43,.13);
+      }
+      sound(context,bus,noise,now+.008);
     };
     if(context.state==='running')schedule();
     else if(resuming)resuming.then(schedule);
   }
-  return {configure,unlock,play};
+  return {configure,unlock,play,setEnvironment};
 }
