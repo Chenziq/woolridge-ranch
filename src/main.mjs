@@ -72,7 +72,7 @@ let shopTopic=null,shopHotspot=null,dogMenuAnchor=null;
 const diaryChapters=['放牧日程','订单','磨坊与谷仓','牧场纪事','雇工排班','四季供货'];
 const supplyPage=diaryChapters.length-1;
 const diaryLength=()=>game.free?diaryChapters.length:game.rank>=7?5:4;
-const releaseVersion='0.5.9';
+const releaseVersion='0.5.10';
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
 const openingScenes=[
   {title:'沿溪而来',story:'你沿着溪流走进山谷，来接手一座空置的老牧场。',
@@ -752,6 +752,8 @@ function renderPanel(){
     stack(action('重看开场','replayOpening'))+
     '<section class="settings-about" aria-label="开发者信息"><h3>开发者信息</h3><dl><div><dt>开发协作</dt><dd>Codex</dd></div><div><dt>3D 引擎</dt><dd>Three.js</dd></div><div><dt>当前版本</dt><dd><strong>v'+releaseVersion+'</strong></dd></div></dl></section>'+
     '<details class="settings-section" open><summary>更新日志</summary><strong class="release-version">v'+releaseVersion+'</strong><ul>'+
+    '<li>修复窄屏大地图上农田标记挡住饮水槽的问题。标记较密时可在下方选择目的地。</li></ul>'+
+    '<strong class="release-version">v0.5.9</strong><ul>'+
     '<li>手机和电脑常显昼夜时钟。白天留出更多经营时间，黄昏提示归圈，日结进入次日清晨。</li></ul>'+
     '<strong class="release-version">v0.5.8</strong><ul>'+
     '<li>背景音乐、环境音和游戏音效可分别调节音量，刷新后会记住设置。</li></ul>'+
@@ -1371,15 +1373,21 @@ function updateThirstWarning(){
 }
 function layoutDestinations(){
   if(!mapDialog.open||!largeMap)return;
+  const building=mapDialog.dataset.mode==='build';
+  const layer=building?'all':$('world-map-layer').value;
   mapLinks=[];
-  largeMap.draw(game,selected,performance.now(),true,[],mapPlacement,mapDialog.dataset.mode==='build'?'all':$('world-map-layer').value);
-  if(mapDialog.dataset.mode==='build')return;
+  largeMap.draw(game,selected,performance.now(),true,[],mapPlacement,layer);
+  if(building)return;
   const occupied=[];
   const width=mapCanvas.clientWidth,height=mapCanvas.clientHeight;
   const offsets=[];
-  for(let dy=-126;dy<=126;dy+=18)for(let dx=-126;dx<=126;dx+=18)offsets.push([dx,dy]);
+  for(let dy=-Math.ceil(height/18)*18;dy<=height+18;dy+=18){
+    for(let dx=-Math.ceil(width/18)*18;dx<=width+18;dx+=18)offsets.push([dx,dy]);
+  }
   offsets.sort(([x1,y1],[x2,y2])=>x1*x1+y1*y1-x2*x2-y2*y2);
   for(const pin of mapPins){
+    const group=pin.type==='grass'||pin.type==='water'?'pasture':pin.type==='patrol'?'patrol':'business';
+    pin.node.hidden=layer!=='all'&&layer!==group;
     if(pin.node.hidden)continue;
     const p=largeMap.project(pin.x,pin.z);
     if(!p)continue;
@@ -1389,7 +1397,7 @@ function layoutDestinations(){
       x:Math.round(gameApi.clamp(p.x+dx,halfWidth+3,width-halfWidth-3)),
       y:Math.round(gameApi.clamp(anchorY+dy,halfHeight+3,height-halfHeight-3)),halfWidth,halfHeight,
     });
-    let chosen=position(offsets[0]);
+    let chosen=null;
     for(const offset of offsets){
       const pos=position(offset);
       if(occupied.every(other=>Math.abs(other.x-pos.x)>=other.halfWidth+halfWidth+3||
@@ -1398,6 +1406,8 @@ function layoutDestinations(){
         break;
       }
     }
+    // Keep crowded destinations selectable without covering a marker already placed.
+    if(!chosen){pin.node.hidden=true;continue;}
     occupied.push(chosen);
     if(Math.abs(chosen.x-p.x)>halfWidth||Math.abs(chosen.y-p.y)>halfHeight)mapLinks.push({from:p,to:chosen});
     pin.node.style.left=chosen.x+'px';
@@ -1445,12 +1455,9 @@ function openWorldMap(mode){
   });
   select.append(...Object.values(groups).filter(group=>group.children.length));
   $('map-destinations').replaceChildren(...mapPins.map(pin=>pin.node));
-  $('world-map-layer').value='all';
+  $('world-map-layer').value=mode==='patrol'?'patrol':'all';
   mapDialog.showModal();
-  if(mode==='patrol'){
-    $('world-map-layer').value='patrol';
-    filterMapDestinations('patrol');
-  }else layoutDestinations();
+  layoutDestinations();
   if(building)mapCanvas.focus({preventScroll:true});
 }
 function updateWaterPlacement(){
@@ -1506,15 +1513,7 @@ $('open-night-watch').onclick=()=>openPanel(game.event?.type==='wolf'?'event':'n
 $('thirst-warning-map').hidden=!largeMap;
 $('close-world-map').onclick=()=>mapDialog.close();
 $('world-map-select').onchange=e=>goToDestination(e.target.value);
-function filterMapDestinations(layer){
-  for(const pin of mapPins){
-    const pasture=pin.type==='grass'||pin.type==='water';
-    const group=pasture?'pasture':pin.type==='patrol'?'patrol':'business';
-    pin.node.hidden=layer!=='all'&&layer!==group;
-  }
-  layoutDestinations();
-}
-$('world-map-layer').onchange=e=>filterMapDestinations(e.target.value);
+$('world-map-layer').onchange=layoutDestinations;
 if('ResizeObserver' in window)new ResizeObserver(layoutDestinations).observe(mapCanvas);
 $('close-diary').onclick=()=>setPanel('book');
 $('diary').addEventListener('click',e=>{if(e.target===$('diary'))setPanel('book');});
