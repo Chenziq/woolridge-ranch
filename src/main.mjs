@@ -8,7 +8,7 @@ import * as enclosure from './enclosure.mjs';
 import {crewPanel,diaryShopOrder,enclosureConditions,enclosurePanel,farmPanel,fieldStatus,shopConversation,shopPanel,supplyPanel,workerStatus} from './farm-ui.mjs';
 import {deliverSupply,supplyPlan} from './supply.mjs';
 import {activePatrol,clearPatrolSite,nearPatrolSite,patrolReward,patrolSitePending,patrolSites} from './patrol.mjs';
-import {clockProgress,currentWeather,dayEnd,duskStart,formatRanchTime,isNight,nightForecast,nightStart,ranchLight,ranchMinute} from './daylight.mjs';
+import {clockProgress,currentWeather,dayStart,duskStart,formatRanchTime,isNight,nightForecast,nightStart,ranchLight,ranchMinute} from './daylight.mjs';
 import {createRanchAudio} from './audio.mjs';
 
 const svg = {
@@ -72,7 +72,7 @@ let shopTopic=null,shopHotspot=null,dogMenuAnchor=null;
 const diaryChapters=['放牧日程','订单','磨坊与谷仓','牧场纪事','雇工排班','四季供货'];
 const supplyPage=diaryChapters.length-1;
 const diaryLength=()=>game.free?diaryChapters.length:game.rank>=7?5:4;
-const releaseVersion='0.5.11';
+const releaseVersion='0.5.12';
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
 const openingScenes=[
   {title:'沿溪而来',story:'你沿着溪流走进山谷，来接手一座空置的老牧场。',
@@ -379,8 +379,10 @@ const dogNightState=()=>String(dogWatchAvailable());
 function dogWatchButton(){
   return action(game.nightWatch?.patrol?'结束巡逻':'派麦芽巡逻','nightDefense',{value:'patrol',primary:!game.nightWatch?.patrol});
 }
-function nightPanel(night){
-  const text=!night?'19:10 入夜。可以趁天亮把羊群赶回圈。':game.rank<gameApi.nightDefenseRank?'羊群归圈后，午夜会自动日结。':
+const watchStage=()=>isNight(game)?'night':ranchLight(game).phase==='dusk'?'dusk':'return';
+function nightPanel(stage){
+  const night=stage==='night';
+  const text=stage==='dusk'?'19:10 入夜。可以趁天亮把羊群赶回圈。':!night||game.rank<gameApi.nightDefenseRank?'羊群归圈、牧场事务办完后，可在白天自动日结。':
     !game.built.warm?'搭建暖草羊舍后，可以在夜里点灯并安排麦芽巡逻。':
     '夜里狼容易靠近。羊回到圈里会更安全，圈门亮灯、麦芽巡逻也能降低来访机会。';
   return '<p>'+text+'</p>'+row('羊群归圈','<span id="night-home-count" class="night-watch-count" aria-live="polite"></span>',
@@ -389,19 +391,20 @@ function nightPanel(night){
       action(game.nightWatch?.lit?'熄灭巡查灯':'点亮巡查灯','nightDefense',{value:'light',primary:!game.nightWatch?.lit})+
       '</div><div><strong>麦芽巡逻</strong>'+(game.dogOwned?dogWatchButton():'<small>领养麦芽后开放</small>')+'</div></div>':'');
 }
-function updateNightActions(home,total,phase){
-  const night=phase==='night',dusk=phase==='dusk';
+function updateNightActions(home,total,light,closeStatus){
+  const stage=watchStage(),night=stage==='night',dusk=stage==='dusk';
   const wolf=game.event?.type==='wolf';
   const canWatch=watchUnlocked();
-  const visible=game.rank>=2&&!panel&&(night&&(wolf||!game.event&&(home<total||canWatch))||dusk&&!game.event&&home<total);
+  const visible=game.rank>=2&&!panel&&(wolf||!game.event&&(night&&canWatch||home<total&&(night||dusk||closeStatus!==null)));
   show('night-reminder',visible);
   if(visible){
     $('night-reminder').dataset.wolf=String(wolf);
-    text('night-reminder-text',wolf?'狼靠近牧场了':home<total?(dusk?'天快黑了':'天黑了')+'，还有 '+(total-home)+' 只羊在圈外':'羊群已归圈');
-    text('open-night-watch',wolf?'处理狼来访':dusk?'黄昏归圈':'夜间值守');
+    const timeHint=dusk?'天快黑了':night?(light.minute<dayStart?(light.phase==='dawn'?'天快亮了':'已过午夜'):'天黑了'):'';
+    text('night-reminder-text',wolf?'狼靠近牧场了':home<total?(timeHint?timeHint+'，':'')+'还有 '+(total-home)+' 只羊在圈外':'羊群已归圈');
+    text('open-night-watch',wolf?'处理狼来访':dusk?'黄昏归圈':night?'夜间值守':'羊群归圈');
   }
   if(panel!=='night'||!$('night-home-count'))return;
-  if(watchPhase!==phase){renderPanel();return;}
+  if(watchPhase!==stage){renderPanel();return;}
   text('night-home-count',home+' / '+total+' 只已归圈');
   const button=$('panel-body').querySelector('[data-action="nightRecall"]');
   button.disabled=home===total||game.runningIn;
@@ -727,9 +730,9 @@ function renderPanel(){
   }
   if(panel==='event')html=eventPanel();
   if(panel==='night'){
-    watchPhase=ranchLight(game).phase;
-    text('panel-title',watchPhase==='dusk'?'黄昏归圈':title.night);
-    html=nightPanel(watchPhase==='night');
+    watchPhase=watchStage();
+    text('panel-title',watchPhase==='dusk'?'黄昏归圈':watchPhase==='night'?title.night:'羊群归圈');
+    html=nightPanel(watchPhase);
   }
   if(panel==='patrol'){
     patrolSignature=patrolState();
@@ -752,6 +755,8 @@ function renderPanel(){
     stack(action('重看开场','replayOpening'))+
     '<section class="settings-about" aria-label="开发者信息"><h3>开发者信息</h3><dl><div><dt>开发协作</dt><dd>Codex</dd></div><div><dt>3D 引擎</dt><dd>Three.js</dd></div><div><dt>当前版本</dt><dd><strong>v'+releaseVersion+'</strong></dd></div></dl></section>'+
     '<details class="settings-section" open><summary>更新日志</summary><strong class="release-version">v'+releaseVersion+'</strong><ul>'+
+    '<li>午夜后继续经营，凌晨天色渐亮。早上 08:00 起可自动日结，时钟持续运行。</li></ul>'+
+    '<strong class="release-version">v0.5.11</strong><ul>'+
     '<li>时间自然走到午夜。羊群归圈、事件处理完、工人收工后自动日结。</li></ul>'+
     '<strong class="release-version">v0.5.10</strong><ul>'+
     '<li>修复窄屏大地图上农田标记挡住饮水槽的问题。标记较密时可在下方选择目的地。</li></ul>'+
@@ -852,12 +857,10 @@ const playing=()=>!document.hidden&&!saveStale&&!scene&&!paused&&!mapDialog.open
 const clockPercent=minute=>clockProgress(minute)*100+'%';
 $('date').style.setProperty('--dusk-point',clockPercent(duskStart));
 $('date').style.setProperty('--night-point',clockPercent(nightStart));
-function clockDetail(light){
-  let detail='午夜会自动日结，也可以提前结束今天。';
-  if(light.minute>=dayEnd){
-    const blocker=gameApi.midnightStatus(game);
-    detail=blocker?'已到午夜。'+blocker+'后自动日结。':'已到午夜，即将日结。';
-  }
+function clockDetail(light,closeStatus=gameApi.automaticDayCloseStatus(game)){
+  let detail='早上 08:00 起自动日结，也可以提前结束今天。';
+  if(closeStatus)detail=closeStatus+'后自动日结，时钟继续运行。';
+  else if(light.minute<dayStart)detail='凌晨可以继续经营。早上 08:00 起自动日结。';
   else if(light.minute<nightStart){
     const left=nightStart-light.minute,hours=Math.floor(left/60),minutes=left%60;
     detail='距入夜 '+(hours?hours+' 小时 ':'')+minutes+' 分钟。'+(light.phase==='dusk'?'可以准备归圈。':'');
@@ -905,8 +908,9 @@ function updateUi(){
   text('goal',goal);
   text('home',home+' / '+total);
   const returning=game.runningIn&&home<total&&!game.event;
+  const closeStatus=gameApi.automaticDayCloseStatus(game);
   $('evening').disabled=returning;
-  text('evening-label',returning?'归圈中':ranchMinute(game)>=dayEnd?'待日结':'结束今天');
+  text('evening-label',returning?'归圈中':closeStatus?'待日结':'结束今天');
   updateSheepReadings();
   updateDogReadings();
   updateEventActions();
@@ -940,13 +944,13 @@ function updateUi(){
   const light=ranchLight(game),night=light.phase==='night';
   audio.setEnvironment(sky,night);
   const weatherIcon=night&&sky==='sun'?'moon':w.icon;
-  updateNightActions(home,total,light.phase);
+  updateNightActions(home,total,light,closeStatus);
   updateClock(light,weatherIcon,w.name);
   if(panel==='weather'&&$('weather-now-time')){
     if(weatherSignature!==sky+':'+light.phase)renderPanel();
     else{
       text('weather-now-time',formatRanchTime(light.minute));
-      text('clock-detail',clockDetail(light));
+      text('clock-detail',clockDetail(light,closeStatus));
     }
   }
   $('whistle').disabled=game.rank<2||game.seconds-game.whistleAt<5||paused;
@@ -970,7 +974,7 @@ function updateUi(){
     }
   }
 }
-function advance(acceptWork=false){
+function advance(acceptWork=false,automatic=false){
   if(scene||saveStale)return;
   if(game.event){openPanel('event');notify('请先处理今天的牧场事件。');return;}
   if(game.rank===1){
@@ -990,11 +994,16 @@ function advance(acceptWork=false){
   const mushroomsOnNextDay=gameApi.mushroomsExpected(game);
   const building=game.enclosure.pending;
   const previousPatrol=game.patrol;
-  if(!gameApi.evening(game))return;
-  selected=null;setPanel(panel);save();updateUi();audio.play('dawn');
-  startDawn(building?enclosure.enclosureProjects[building-1].name+'完工。当前可住 '+gameApi.capacity(game)+' 只羊。':
+  if(!gameApi.evening(game,{automatic}))return;
+  selected=null;
+  if(automatic&&panel&&!['night','dayclose','workclose'].includes(panel))renderPanel();
+  else setPanel(panel);
+  save();updateUi();audio.play('dawn');
+  const message=building?enclosure.enclosureProjects[building-1].name+'完工。当前可住 '+gameApi.capacity(game)+' 只羊。':
     game.patrol!==previousPatrol?'雨停了，桥边有落枝。可打开「溪边巡护」查看。':
-    mushroomsOnNextDay?(game.dogOwned?'雨停了，树林长出了蘑菇。可以派麦芽去采。':'雨停了，树林长出了蘑菇。领养麦芽后可派它采集。'):'');
+    mushroomsOnNextDay?(game.dogOwned?'雨停了，树林长出了蘑菇。可以派麦芽去采。':'雨停了，树林长出了蘑菇。领养麦芽后可派它采集。'):'';
+  if(automatic)notify('第 '+game.day+' 天开始了。'+message);
+  else startDawn(message);
 }
 function whistle(){
   if(game.rank<2||game.seconds-game.whistleAt<5||paused||scene||saveStale)return;
@@ -1177,7 +1186,7 @@ function runAction(name,v){
       break;
     }
     case 'recall':result=gameApi.recall(game);if(result){command=0;message='羊群正在归圈。';if(panel)setPanel(panel);}break;
-    case 'nightRecall':result=ranchMinute(game)>=duskStart&&!game.event&&gameApi.recall(game);if(result){command=0;message='羊群正在归圈。';}break;
+    case 'nightRecall':result=!game.event&&gameApi.recall(game);if(result){command=0;message='羊群正在归圈。';}break;
     case 'nightDefense':
       result=gameApi.setNightDefense(game,v);
       if(result){
@@ -1753,7 +1762,7 @@ function frame(now){
       if(wolf&&panel==='night')openPanel('event');
       else if(panel)renderPanel();
     }
-    if(gameApi.midnightStatus(game)==='')advance();
+    if(gameApi.automaticDayCloseStatus(game)==='')advance(false,true);
   }
   world?.draw(scene?.ranch??game,paused&&!scene?0:dt,scene?null:selected);updateShopHotspot();updateMapTags();updateMarker();
   if(mapDialog.open)largeMap?.draw(game,selected,now,false,mapLinks,mapPlacement,mapDialog.dataset.mode==='build'?'all':$('world-map-layer').value);

@@ -6,7 +6,7 @@ import {advanceFields,giveStarterSeed,initializeFarm,pinCropOrder,shop,farmPlots
 import {capacityBonus,enclosureLayouts,finishExpansion,gateFor,initializeEnclosure,insidePen,openPenGates,penBounds,restInPen} from './enclosure.mjs';
 import {nextWorkerDay,outstandingShifts,stepWorkers,takeoverWorker,workerSheepDirective,workerWorking} from './workers.mjs';
 import {startRainPatrol} from './patrol.mjs';
-import {advanceRanchClock,currentWeather,dayEnd,dayStart,formatRanchTime,isNight,migrateRanchClock,ranchLight,ranchMinute,rainedToday,wolfCheckTime} from './daylight.mjs';
+import {advanceRanchClock,currentWeather,dayEnd,dayStart,duskStart,formatRanchTime,isNight,migrateRanchClock,overnightWeather,ranchLight,ranchMinute,rainedToday,wolfCheckTime} from './daylight.mjs';
 export const seasons = [
   { name:'春',grass:'#91ac5c',meadow:'#b3ba6c',trees:'#6c9548',grow:16 },
   { name:'夏',grass:'#84a94b',meadow:'#b9be61',trees:'#56823b',grow:12 },
@@ -113,7 +113,7 @@ export const pastureDrought=game=>game.season===1?clamp(((game.soilDryness??0)-2
 export const rainGrowth=11;
 export function pastureClimate(game){
   const {season}=game,dryness=game.soilDryness??0;
-  const weather=rainedToday(game)?'rain':game.weather==='snow'||currentWeather(game)==='snow'?'snow':game.weather;
+  const weather=rainedToday(game)?'rain':overnightWeather(game)==='snow'?'snow':game.weather;
   const change=weather==='rain'?-78:season===1&&weather==='sun'?29:season===1?-8:-24;
   const nextDryness=clamp(dryness+change,0,100);
   const heat=season===1?Math.max(0,nextDryness-33):0;
@@ -751,8 +751,8 @@ export function searchWithDog(game){
 }
 
 export const nightDefenseRank=10;
-export const watchLampOn=game=>Boolean(game.nightWatch?.lit||game.event?.type==='wolf'&&game.event.lit);
-export const dogWatching=game=>Boolean(game.nightWatch?.patrol||game.event?.type==='wolf'&&game.event.guard);
+export const watchLampOn=game=>Boolean(isNight(game)&&game.nightWatch?.lit||game.event?.type==='wolf'&&game.event.lit);
+export const dogWatching=game=>Boolean(isNight(game)&&game.nightWatch?.patrol||game.event?.type==='wolf'&&game.event.guard);
 function nightWatch(game){
   return game.nightWatch??={lit:false,patrol:false,route:0,checked:false};
 }
@@ -775,7 +775,7 @@ export function setNightDefense(game,kind){
 }
 function checkNightWolf(game){
   if(game.rank<nightDefenseRank||!game.built.warm||!game.dogOwned||game.event||
-    game.day-game.lastEvent<3||ranchMinute(game)<wolfCheckTime||game.nightWatch?.checked)return;
+    game.day-game.lastEvent<3||!isNight(game)||game.clockMinutes<wolfCheckTime||game.nightWatch?.checked)return;
   const watch=nightWatch(game);
   watch.checked=true;
   const risk=(game.sheep.some(s=>!s.home)?.58:.22)*(watch.lit?.55:1)*(watch.patrol?.55:1);
@@ -889,14 +889,16 @@ function dayCloseBlocker(game){
   if(game.sheep.some(s=>!s.home))return '等待羊群归圈';
   return '';
 }
-export function midnightStatus(game){
-  if(ranchMinute(game)<dayEnd)return null;
-  return dayCloseBlocker(game)||(outstandingShifts(game).length?'等待工人收工':'');
+export function automaticDayCloseStatus(game){
+  if(game.clockMinutes<dayEnd)return null;
+  const minute=ranchMinute(game);
+  return dayCloseBlocker(game)||(outstandingShifts(game).length?'等待工人收工':
+    minute<dayStart||minute>=duskStart?'等待下一次天亮':'');
 }
-export function evening(game){
-  if(dayCloseBlocker(game))return false;
+export function evening(game,{automatic=false}={}){
+  if(automatic?automaticDayCloseStatus(game)!=='':dayCloseBlocker(game))return false;
   advanceFields(game);
-  const wetWeather=[game.weather,currentWeather(game)];
+  const wetWeather=[game.weather,overnightWeather(game)];
   const loss=wetWeather.includes('snow')?(game.pen===2?2:10):wetWeather.includes('rain')?(game.pen?4:8):0;
   const {growth:grow,fallow,recovery:depletedRecovery,nextDryness}=pastureClimate(game);
   game.soilDryness=nextDryness;
@@ -951,9 +953,13 @@ export function evening(game){
     if(startRainPatrol(game))recordDiary(game,'雨后溪边发现三处落枝，可以安排巡护');
   }
   for(const [id,expires] of Object.entries(game.mushroomPatches))if(expires<=game.day)delete game.mushroomPatches[id];
-  game.order=false;game.fed=false;game.seconds=0;game.clockMinutes=dayStart;game.whistleAt=-10;game.runningIn=false;game.herdPlot=null;game.waterStop=null;
-  Object.assign(game.player,{x:12.7,z:8.5,heading:Math.PI,target:null});
-  Object.assign(game.pup,{x:11.5,z:9.1,heading:Math.PI,command:null,readyAt:0,trail:null});
+  game.order=false;game.fed=false;game.seconds=0;game.whistleAt=-10;game.runningIn=false;game.herdPlot=null;game.waterStop=null;
+  game.clockMinutes=automatic?ranchMinute(game)+game.clockMinutes%1:dayStart;
+  if(!automatic){
+    Object.assign(game.player,{x:12.7,z:8.5,heading:Math.PI,target:null});
+    Object.assign(game.pup,{x:11.5,z:9.1,heading:Math.PI});
+  }
+  Object.assign(game.pup,{command:null,readyAt:0,trail:null});
   clearDogLeisure(game.pup);
   spread(game);
   game.nightWatch=null;
