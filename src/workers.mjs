@@ -8,6 +8,8 @@ const atShop=()=>({x:shop.door.x,z:shop.door.z,heading:0});
 export const workerLimit=game=>game.rank>=9?2:1;
 export const longContracts=game=>game.rank>=11&&game.farm.pastureJobDone&&game.farm.farmJobDone;
 export const workerWorking=w=>Boolean(w?.targetField||w&&['gather','pasture','graze','water','drink','return'].includes(w.phase));
+export const todayShifts=game=>Object.values(game.farm.workers).filter(w=>w.start<=game.day&&w.end>=game.day&&w.plan);
+export const outstandingShifts=game=>todayShifts(game).filter(w=>workerWorking(w)||w.phase==='scheduled');
 export const workerEligibleSheep=s=>!s.missing&&!s.pregnancy&&s.age>=3;
 export const workersPresent=game=>Object.values(game.farm.workers).filter(w=>w.paid===game.day);
 function shiftUse(game){

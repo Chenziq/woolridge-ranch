@@ -2,7 +2,7 @@ export const dayStart=8*60;
 export const duskStart=17*60+20;
 export const nightStart=19*60+10;
 export const wolfCheckTime=20*60;
-export const dayEnd=23*60+50;
+export const dayEnd=24*60;
 const stages=[
   [duskStart,1.35],
   [nightStart,1.15],
@@ -49,7 +49,7 @@ export function ranchLight(game){
 }
 
 export function formatRanchTime(minute){
-  return String(Math.floor(minute/60)).padStart(2,'0')+':'+String(minute%60).padStart(2,'0');
+  return String(Math.floor(minute/60)%24).padStart(2,'0')+':'+String(minute%60).padStart(2,'0');
 }
 
 const nightPatterns={

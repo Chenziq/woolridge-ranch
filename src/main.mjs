@@ -72,7 +72,7 @@ let shopTopic=null,shopHotspot=null,dogMenuAnchor=null;
 const diaryChapters=['放牧日程','订单','磨坊与谷仓','牧场纪事','雇工排班','四季供货'];
 const supplyPage=diaryChapters.length-1;
 const diaryLength=()=>game.free?diaryChapters.length:game.rank>=7?5:4;
-const releaseVersion='0.5.10';
+const releaseVersion='0.5.11';
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
 const openingScenes=[
   {title:'沿溪而来',story:'你沿着溪流走进山谷，来接手一座空置的老牧场。',
@@ -255,15 +255,15 @@ const panelUi={row,stack,action};
 const crewState=()=>Object.values(game.farm.workers).map(w=>w.role+':'+staff.workerWorking(w)).join('|');
 const enclosureState=()=>[game.enclosure.stage,game.enclosure.pending,game.enclosure.group.length,game.enclosure.roundups,
   game.enclosure.secondOpen,game.sheep.every(s=>s.home),!!game.event,game.coins].join(':');
-const todayShifts=()=>Object.values(game.farm.workers).filter(w=>w.start<=game.day&&w.end>=game.day&&w.plan);
-const outstandingShifts=()=>todayShifts().filter(w=>staff.workerWorking(w)||w.phase==='scheduled');
+const todayShifts=()=>staff.todayShifts(game);
+const outstandingShifts=()=>staff.outstandingShifts(game);
 const workCloseState=()=>todayShifts().map(w=>[w.role,w.phase,w.reason].join(':')).join('|');
 const goingToPatrol=site=>game.player.target?.x===site.x&&game.player.target?.z===site.z;
 const patrolState=()=>[game.patrol?.seasonStart,game.patrol?.cleared.join(','),!!game.event,
   ...patrolSites.map(site=>nearPatrolSite(game,site)?'near':goingToPatrol(site)?'travel':'away')].join(':');
 const logNote=note=>gameApi.recordDiary(game,note);
 function shopGreeting(){
-  const hour=Number(gameApi.clockTime(game).split(':')[0]);
+  const hour=ranchMinute(game)/60;
   return (hour<11?'早上好！':hour>=17?'傍晚好！':'你好！')+'欢迎来溪谷商店。';
 }
 function updateShopHotspot(){
@@ -380,7 +380,7 @@ function dogWatchButton(){
   return action(game.nightWatch?.patrol?'结束巡逻':'派麦芽巡逻','nightDefense',{value:'patrol',primary:!game.nightWatch?.patrol});
 }
 function nightPanel(night){
-  const text=!night?'19:10 入夜。可以趁天亮把羊群赶回圈。':game.rank<gameApi.nightDefenseRank?'羊群进圈后，可以结束今天。':
+  const text=!night?'19:10 入夜。可以趁天亮把羊群赶回圈。':game.rank<gameApi.nightDefenseRank?'羊群归圈后，午夜会自动日结。':
     !game.built.warm?'搭建暖草羊舍后，可以在夜里点灯并安排麦芽巡逻。':
     '夜里狼容易靠近。羊回到圈里会更安全，圈门亮灯、麦芽巡逻也能降低来访机会。';
   return '<p>'+text+'</p>'+row('羊群归圈','<span id="night-home-count" class="night-watch-count" aria-live="polite"></span>',
@@ -752,6 +752,8 @@ function renderPanel(){
     stack(action('重看开场','replayOpening'))+
     '<section class="settings-about" aria-label="开发者信息"><h3>开发者信息</h3><dl><div><dt>开发协作</dt><dd>Codex</dd></div><div><dt>3D 引擎</dt><dd>Three.js</dd></div><div><dt>当前版本</dt><dd><strong>v'+releaseVersion+'</strong></dd></div></dl></section>'+
     '<details class="settings-section" open><summary>更新日志</summary><strong class="release-version">v'+releaseVersion+'</strong><ul>'+
+    '<li>时间自然走到午夜。羊群归圈、事件处理完、工人收工后自动日结。</li></ul>'+
+    '<strong class="release-version">v0.5.10</strong><ul>'+
     '<li>修复窄屏大地图上农田标记挡住饮水槽的问题。标记较密时可在下方选择目的地。</li></ul>'+
     '<strong class="release-version">v0.5.9</strong><ul>'+
     '<li>手机和电脑常显昼夜时钟。白天留出更多经营时间，黄昏提示归圈，日结进入次日清晨。</li></ul>'+
@@ -851,8 +853,11 @@ const clockPercent=minute=>clockProgress(minute)*100+'%';
 $('date').style.setProperty('--dusk-point',clockPercent(duskStart));
 $('date').style.setProperty('--night-point',clockPercent(nightStart));
 function clockDetail(light){
-  let detail='已入夜，可以在羊群归圈后结束今天。';
-  if(light.minute>=dayEnd)detail='已到深夜。归圈后手动日结。';
+  let detail='午夜会自动日结，也可以提前结束今天。';
+  if(light.minute>=dayEnd){
+    const blocker=gameApi.midnightStatus(game);
+    detail=blocker?'已到午夜。'+blocker+'后自动日结。':'已到午夜，即将日结。';
+  }
   else if(light.minute<nightStart){
     const left=nightStart-light.minute,hours=Math.floor(left/60),minutes=left%60;
     detail='距入夜 '+(hours?hours+' 小时 ':'')+minutes+' 分钟。'+(light.phase==='dusk'?'可以准备归圈。':'');
@@ -901,7 +906,7 @@ function updateUi(){
   text('home',home+' / '+total);
   const returning=game.runningIn&&home<total&&!game.event;
   $('evening').disabled=returning;
-  text('evening-label',returning?'归圈中':'结束今天');
+  text('evening-label',returning?'归圈中':ranchMinute(game)>=dayEnd?'待日结':'结束今天');
   updateSheepReadings();
   updateDogReadings();
   updateEventActions();
@@ -1748,6 +1753,7 @@ function frame(now){
       if(wolf&&panel==='night')openPanel('event');
       else if(panel)renderPanel();
     }
+    if(gameApi.midnightStatus(game)==='')advance();
   }
   world?.draw(scene?.ranch??game,paused&&!scene?0:dt,scene?null:selected);updateShopHotspot();updateMapTags();updateMarker();
   if(mapDialog.open)largeMap?.draw(game,selected,now,false,mapLinks,mapPlacement,mapDialog.dataset.mode==='build'?'all':$('world-map-layer').value);

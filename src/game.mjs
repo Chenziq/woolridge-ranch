@@ -4,9 +4,9 @@ import {advanceWildGrowth,biteWildGrass,createWildGrassLayout,finishWildGrassDay
 import {sheepBodyReach,sheepFootprint} from './sheep-body.mjs';
 import {advanceFields,giveStarterSeed,initializeFarm,pinCropOrder,shop,farmPlots,cropStock,useCropStock} from './farming.mjs';
 import {capacityBonus,enclosureLayouts,finishExpansion,gateFor,initializeEnclosure,insidePen,openPenGates,penBounds,restInPen} from './enclosure.mjs';
-import {nextWorkerDay,stepWorkers,takeoverWorker,workerSheepDirective,workerWorking} from './workers.mjs';
+import {nextWorkerDay,outstandingShifts,stepWorkers,takeoverWorker,workerSheepDirective,workerWorking} from './workers.mjs';
 import {startRainPatrol} from './patrol.mjs';
-import {advanceRanchClock,currentWeather,dayStart,formatRanchTime,isNight,migrateRanchClock,ranchLight,ranchMinute,rainedToday,wolfCheckTime} from './daylight.mjs';
+import {advanceRanchClock,currentWeather,dayEnd,dayStart,formatRanchTime,isNight,migrateRanchClock,ranchLight,ranchMinute,rainedToday,wolfCheckTime} from './daylight.mjs';
 export const seasons = [
   { name:'春',grass:'#91ac5c',meadow:'#b3ba6c',trees:'#6c9548',grow:16 },
   { name:'夏',grass:'#84a94b',meadow:'#b9be61',trees:'#56823b',grow:12 },
@@ -882,8 +882,19 @@ function spread(game){
   separateSheep(game,game.sheep.filter(s=>!s.missing),14);
   game.reward=false;
 }
+function dayCloseBlocker(game){
+  if(game.rank<2)return '先完成新手引导';
+  if(game.rank===2&&game.lastPlotDay==null)return '先在日记本安排放牧地';
+  if(game.event)return '先处理牧场事件';
+  if(game.sheep.some(s=>!s.home))return '等待羊群归圈';
+  return '';
+}
+export function midnightStatus(game){
+  if(ranchMinute(game)<dayEnd)return null;
+  return dayCloseBlocker(game)||(outstandingShifts(game).length?'等待工人收工':'');
+}
 export function evening(game){
-  if(game.rank<2 || game.rank===2&&game.lastPlotDay==null || game.event || !game.sheep.every(s=>s.home))return false;
+  if(dayCloseBlocker(game))return false;
   advanceFields(game);
   const wetWeather=[game.weather,currentWeather(game)];
   const loss=wetWeather.includes('snow')?(game.pen===2?2:10):wetWeather.includes('rain')?(game.pen?4:8):0;

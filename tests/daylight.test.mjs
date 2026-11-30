@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {clockTime,evening,newGame,step,upgradeSave} from '../src/game.mjs';
-import {advanceRanchClock,dayStart,duskStart,nightStart,ranchLight,wolfCheckTime} from '../src/daylight.mjs';
+import {clockTime,evening,midnightStatus,newGame,step,upgradeSave} from '../src/game.mjs';
+import {advanceRanchClock,dayEnd,dayStart,duskStart,nightStart,ranchLight,wolfCheckTime} from '../src/daylight.mjs';
 
 const timeAt=(hours,minutes=0)=>hours*60+minutes;
 
@@ -18,19 +18,45 @@ test('同一天按游戏时间从清晨切到夜晚，并保持昼夜过渡连�
   assert.equal(at(21),1);
 });
 
-test('夜深继续经营，保存时间可读档，日结才切到次日清晨',()=>{
+test('旧档的 23:50 继续走到午夜，羊群安全归圈后才能日结',()=>{
   const game=newGame();
-  Object.assign(game,{rank:6,day:14,seconds:900});
-  delete game.clockMinutes;
+  Object.assign(game,{rank:6,day:14,clockMinutes:timeAt(23,50)});
   const restored=upgradeSave(JSON.parse(JSON.stringify(game)));
-  step(restored,.03);
-  assert.equal(restored.day,14);
   assert.equal(clockTime(restored),'23:50');
+  step(restored,3.8);
+  assert.equal(clockTime(restored),'23:59');
+  assert.equal(midnightStatus(restored),null);
+  step(restored,.3);
+  assert.equal(clockTime(restored),'00:00');
+  assert.equal(ranchLight(restored).phase,'night');
+  assert.equal(midnightStatus(restored),'等待羊群归圈');
+  assert.equal(evening(restored),false);
   for(const sheep of restored.sheep)sheep.home=true;
+  assert.equal(midnightStatus(restored),'');
+  const coins=restored.coins;
   assert.ok(evening(restored));
   assert.equal(restored.day,15);
   assert.equal(clockTime(restored),'08:00');
   assert.equal(ranchLight(restored).phase,'dawn');
+  assert.equal(midnightStatus(restored),null);
+  assert.equal(restored.coins,coins+20);
+});
+
+test('午夜等教学、未解决的事件和当日工人完成，不跳过任何事项',()=>{
+  const game=newGame();
+  game.clockMinutes=dayEnd;
+  assert.equal(midnightStatus(game),'先完成新手引导');
+  game.rank=2;
+  assert.equal(midnightStatus(game),'先在日记本安排放牧地');
+  game.rank=6;
+  game.event={type:'missing'};
+  for(const sheep of game.sheep)sheep.home=true;
+  assert.equal(midnightStatus(game),'先处理牧场事件');
+  game.event=null;
+  game.farm.workers.farm={start:game.day,end:game.day,plan:{},phase:'scheduled'};
+  assert.equal(midnightStatus(game),'等待工人收工');
+  game.farm.workers.farm.phase='done';
+  assert.equal(midnightStatus(game),'');
 });
 
 test('旧档延续原有时刻，新节奏保留黄昏和夜间准备时间',()=>{
