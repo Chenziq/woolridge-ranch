@@ -3,12 +3,12 @@ import {test} from 'node:test';
 import {dogWatching,evening,handleWolf,newGame,setNightDefense,step,upgradeSave,watchLampOn} from '../src/game.mjs';
 import {currentWeather,nightForecast,rainedToday} from '../src/daylight.mjs';
 
-const secondsAt=(hour,minute=0)=>(hour*60+minute-480+.001)/1.7;
+const timeAt=(hour,minute=0)=>hour*60+minute;
 const reload=game=>upgradeSave(JSON.parse(JSON.stringify(game)));
 
 function nightRanch(){
   const game=newGame();
-  Object.assign(game,{rank:12,free:true,day:25,season:1,weather:'cloud',seconds:secondsAt(19,30),dogOwned:true});
+  Object.assign(game,{rank:12,free:true,day:25,season:1,weather:'cloud',clockMinutes:timeAt(19,30),dogOwned:true});
   game.built.warm=true;
   return game;
 }
@@ -21,7 +21,7 @@ test('每晚只判定一次狼来访，提前点灯并巡逻会拦下狼',()=>{
   for(const game of [unprotected,protectedRanch]){
     step(game,.03);
     assert.equal(game.event,null);
-    game.seconds=secondsAt(20);
+    game.clockMinutes=timeAt(20);
     step(game,.03);
     assert.equal(game.nightWatch.checked,true);
   }
@@ -38,7 +38,7 @@ test('每晚只判定一次狼来访，提前点灯并巡逻会拦下狼',()=>{
 
 test('狼来访的灯光和巡逻可读档，日结才结束当晚值守',()=>{
   const game=nightRanch();
-  game.seconds=secondsAt(20);
+  game.clockMinutes=timeAt(20);
   step(game,.03);
   assert(handleWolf(game,'light'));
   assert(handleWolf(game,'guard'));
@@ -57,7 +57,7 @@ test('狼来访的灯光和巡逻可读档，日结才结束当晚值守',()=>{
 test('未布防的夜狼只会惊走圈外成年羊',()=>{
   const game=nightRanch();
   game.sheep[0].home=true;
-  game.seconds=secondsAt(20);
+  game.clockMinutes=timeAt(20);
   step(game,.03);
   game.seconds+=66;
   step(game,.03);
@@ -69,11 +69,11 @@ test('未布防的夜狼只会惊走圈外成年羊',()=>{
 
 test('预报与入夜天气一致，夜雨计入当天雨量',()=>{
   const game=nightRanch();
-  Object.assign(game,{day:23,season:1,weather:'cloud',seconds:secondsAt(19,9)});
+  Object.assign(game,{day:23,season:1,weather:'cloud',clockMinutes:timeAt(19,9)});
   assert.equal(nightForecast(game),'rain');
   assert.equal(currentWeather(game),'cloud');
   assert.equal(rainedToday(game),false);
-  game.seconds=secondsAt(19,10);
+  game.clockMinutes=timeAt(19,10);
   assert.equal(currentWeather(game),'rain');
   assert.equal(rainedToday(game),true);
   const saved=reload(game);

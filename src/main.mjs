@@ -8,7 +8,7 @@ import * as enclosure from './enclosure.mjs';
 import {crewPanel,diaryShopOrder,enclosureConditions,enclosurePanel,farmPanel,fieldStatus,shopConversation,shopPanel,supplyPanel,workerStatus} from './farm-ui.mjs';
 import {deliverSupply,supplyPlan} from './supply.mjs';
 import {activePatrol,clearPatrolSite,nearPatrolSite,patrolReward,patrolSitePending,patrolSites} from './patrol.mjs';
-import {currentWeather,formatRanchTime,isNight,nightForecast,ranchLight} from './daylight.mjs';
+import {clockProgress,currentWeather,dayEnd,duskStart,formatRanchTime,isNight,nightForecast,nightStart,ranchLight,ranchMinute} from './daylight.mjs';
 import {createRanchAudio} from './audio.mjs';
 
 const svg = {
@@ -67,12 +67,12 @@ let storageWarning=false;
 const audio=createRanchAudio();
 let diaryPage=0,diaryOrigin,diarySwipe;
 let selectedField=null,shopTab='buy',lastShopRange=null,crewSignature='',fieldSignature='',enclosureSignature='',workCloseSignature='';
-let patrolSignature='',weatherSignature='',dogNightSignature='';
+let patrolSignature='',weatherSignature='',dogNightSignature='',watchPhase='';
 let shopTopic=null,shopHotspot=null,dogMenuAnchor=null;
 const diaryChapters=['放牧日程','订单','磨坊与谷仓','牧场纪事','雇工排班','四季供货'];
 const supplyPage=diaryChapters.length-1;
 const diaryLength=()=>game.free?diaryChapters.length:game.rank>=7?5:4;
-const releaseVersion='0.5.8';
+const releaseVersion='0.5.9';
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
 const openingScenes=[
   {title:'沿溪而来',story:'你沿着溪流走进山谷，来接手一座空置的老牧场。',
@@ -86,7 +86,7 @@ let scene=null,sceneTimer;
 const keys=new Set();
 const pointers=new Map();
 let pinch=null;
-const title={care:'羊群',dog:'麦芽',dogQuick:'麦芽',build:'牧场改造',book:'牧场日记',lands:'土地扩建',event:'牧场事件',settings:'游戏设置',weather:'牧场天气',
+const title={care:'羊群',dog:'麦芽',dogQuick:'麦芽',build:'牧场改造',book:'牧场日记',lands:'土地扩建',event:'牧场事件',settings:'游戏设置',weather:'时钟与天气',
   farm:'农田',shop:'溪谷商店',crew:'雇工排班',enclosure:'羊圈扩建',workclose:'今日排班',dayclose:'结束今天',patrol:'溪边巡护',night:'夜间值守'};
 const text=(id,value)=>{if($(id).textContent!==String(value))$(id).textContent=value;};
 const show=(id,value)=>{$(id).hidden=!value;};
@@ -379,27 +379,29 @@ const dogNightState=()=>String(dogWatchAvailable());
 function dogWatchButton(){
   return action(game.nightWatch?.patrol?'结束巡逻':'派麦芽巡逻','nightDefense',{value:'patrol',primary:!game.nightWatch?.patrol});
 }
-function nightPanel(){
-  const text=game.rank<gameApi.nightDefenseRank?'羊群进圈后，可以结束今天。':
+function nightPanel(night){
+  const text=!night?'19:10 入夜。可以趁天亮把羊群赶回圈。':game.rank<gameApi.nightDefenseRank?'羊群进圈后，可以结束今天。':
     !game.built.warm?'搭建暖草羊舍后，可以在夜里点灯并安排麦芽巡逻。':
     '夜里狼容易靠近。羊回到圈里会更安全，圈门亮灯、麦芽巡逻也能降低来访机会。';
   return '<p>'+text+'</p>'+row('羊群归圈','<span id="night-home-count" class="night-watch-count" aria-live="polite"></span>',
     action('召回羊群','nightRecall',{primary:true}))+
-    (watchUnlocked()?'<div class="wolf-defenses" role="group" aria-label="夜间布防"><div><strong>圈门巡查灯</strong>'+
+    (night&&watchUnlocked()?'<div class="wolf-defenses" role="group" aria-label="夜间布防"><div><strong>圈门巡查灯</strong>'+
       action(game.nightWatch?.lit?'熄灭巡查灯':'点亮巡查灯','nightDefense',{value:'light',primary:!game.nightWatch?.lit})+
       '</div><div><strong>麦芽巡逻</strong>'+(game.dogOwned?dogWatchButton():'<small>领养麦芽后开放</small>')+'</div></div>':'');
 }
-function updateNightActions(home,total,night){
+function updateNightActions(home,total,phase){
+  const night=phase==='night',dusk=phase==='dusk';
   const wolf=game.event?.type==='wolf';
   const canWatch=watchUnlocked();
-  const visible=night&&game.rank>=2&&!panel&&(wolf||!game.event&&(home<total||canWatch));
+  const visible=game.rank>=2&&!panel&&(night&&(wolf||!game.event&&(home<total||canWatch))||dusk&&!game.event&&home<total);
   show('night-reminder',visible);
   if(visible){
     $('night-reminder').dataset.wolf=String(wolf);
-    text('night-reminder-text',wolf?'狼靠近牧场了':home<total?'天黑了，还有 '+(total-home)+' 只羊在圈外':'羊群已归圈');
-    text('open-night-watch',wolf?'处理狼来访':'夜间值守');
+    text('night-reminder-text',wolf?'狼靠近牧场了':home<total?(dusk?'天快黑了':'天黑了')+'，还有 '+(total-home)+' 只羊在圈外':'羊群已归圈');
+    text('open-night-watch',wolf?'处理狼来访':dusk?'黄昏归圈':'夜间值守');
   }
   if(panel!=='night'||!$('night-home-count'))return;
+  if(watchPhase!==phase){renderPanel();return;}
   text('night-home-count',home+' / '+total+' 只已归圈');
   const button=$('panel-body').querySelector('[data-action="nightRecall"]');
   button.disabled=home===total||game.runningIn;
@@ -717,13 +719,18 @@ function renderPanel(){
     const clearNight=light.phase==='night'&&sky==='sun';
     html='<div class="weather-now"><span class="weather-art" id="weather-now-icon">'+icon(clearNight?'moon':today.icon)+'</span><div><strong id="weather-now-phase">'+today.name+' · '+light.label+'</strong><small>'+
       gameApi.seasons[game.season].name+'季 · 第 '+game.day+' 天 · <time id="weather-now-time">'+formatRanchTime(light.minute)+'</time></small></div></div><p>'+(clearNight?'晴夜可见月亮和星星。':actual[sky])+'</p>'+
+      row('今日时钟','<span class="clock-detail" id="clock-detail">'+clockDetail(light)+'</span>')+
       row('今夜天气',tonight.name,'<span class="weather-tomorrow">'+icon(tonightSky==='sun'?'moon':tonight.icon)+'</span>')+
       row('草场日结', (growth<0?'常规草量减少 '+(-growth):'常规草量恢复 '+growth)+' 点 · 休耕额外恢复 '+fallow+' 点'+soil)+
       row('耗尽草场', '过夜后恢复至至少 '+recovery+' 点')+
       row('明日天气',gameApi.seasons[tomorrow.season].name+'季 · '+forecast.name+(gameApi.mushroomsExpected(game)?' · 林间预计长出蘑菇':''),'<span class="weather-tomorrow">'+icon(forecast.icon)+'</span>');
   }
   if(panel==='event')html=eventPanel();
-  if(panel==='night')html=nightPanel();
+  if(panel==='night'){
+    watchPhase=ranchLight(game).phase;
+    text('panel-title',watchPhase==='dusk'?'黄昏归圈':title.night);
+    html=nightPanel(watchPhase==='night');
+  }
   if(panel==='patrol'){
     patrolSignature=patrolState();
     if(activePatrol(game))html='<p>已清理 '+game.patrol.cleared.length+' / '+patrolSites.length+' 处。全部清理可领取 '+patrolReward+' 金币。</p>'+
@@ -745,6 +752,8 @@ function renderPanel(){
     stack(action('重看开场','replayOpening'))+
     '<section class="settings-about" aria-label="开发者信息"><h3>开发者信息</h3><dl><div><dt>开发协作</dt><dd>Codex</dd></div><div><dt>3D 引擎</dt><dd>Three.js</dd></div><div><dt>当前版本</dt><dd><strong>v'+releaseVersion+'</strong></dd></div></dl></section>'+
     '<details class="settings-section" open><summary>更新日志</summary><strong class="release-version">v'+releaseVersion+'</strong><ul>'+
+    '<li>手机和电脑常显昼夜时钟。白天留出更多经营时间，黄昏提示归圈，日结进入次日清晨。</li></ul>'+
+    '<strong class="release-version">v0.5.8</strong><ul>'+
     '<li>背景音乐、环境音和游戏音效可分别调节音量，刷新后会记住设置。</li></ul>'+
     '<strong class="release-version">v0.5.7</strong><ul>'+
     '<li>加入昼夜和天气环境音。白天有鸟鸣和风吹草地声，雨天有雨声，晴夜有虫鸣。吹口哨时会自动压低环境音。</li></ul>'+
@@ -780,7 +789,7 @@ function renderPanel(){
   $('panel-body').innerHTML=html;
   updateDogReadings();
   updateEventActions();
-  if(panel==='night')updateNightActions(gameApi.homeCount(game),game.sheep.length,isNight(game));
+  if(panel==='night')updateNightActions(gameApi.homeCount(game),game.sheep.length,watchPhase);
   positionDogMenu();
 }
 const mapTags=[];
@@ -835,7 +844,37 @@ function addMapTag(tag){
   mapTags.push(tag);
 }
 initialMapTags.forEach(addMapTag);
-let lastDate='';
+const playing=()=>!document.hidden&&!saveStale&&!scene&&!paused&&!mapDialog.open&&panel!=='book'&&panel!=='counter'&&panel!=='settings';
+const clockPercent=minute=>clockProgress(minute)*100+'%';
+$('date').style.setProperty('--dusk-point',clockPercent(duskStart));
+$('date').style.setProperty('--night-point',clockPercent(nightStart));
+function clockDetail(light){
+  let detail='已入夜，可以在羊群归圈后结束今天。';
+  if(light.minute>=dayEnd)detail='已到深夜。归圈后手动日结。';
+  else if(light.minute<nightStart){
+    const left=nightStart-light.minute,hours=Math.floor(left/60),minutes=left%60;
+    detail='距入夜 '+(hours?hours+' 小时 ':'')+minutes+' 分钟。'+(light.phase==='dusk'?'可以准备归圈。':'');
+  }
+  return playing()?detail:detail+' 时间已暂停。';
+}
+let dateIcon='';
+function updateClock(light,weatherIcon,weatherName){
+  const clock=formatRanchTime(light.minute);
+  const date=$('date'),time=$('clock-time');
+  text('date-label',gameApi.seasons[game.season].name+' · 第 '+game.day+' 天');
+  text('date-weather',weatherName);
+  text('clock-phase',light.label);
+  if(time.dateTime!==clock){
+    text('clock-time',clock);
+    time.dateTime=clock;
+    date.style.setProperty('--clock-point',clockPercent(light.minute));
+  }
+  date.dataset.phase=light.phase;
+  date.dataset.running=String(playing());
+  if(weatherIcon!==dateIcon){$('date-icon').innerHTML=icon(weatherIcon);dateIcon=weatherIcon;}
+  const label='时钟和天气，'+light.label+' '+clock+'，'+weatherName+(playing()?'':'，时间已暂停');
+  if(date.getAttribute('aria-label')!==label)date.setAttribute('aria-label',label);
+}
 function updateUi(){
   if(observing==='sheep'&&!game.sheep.some(s=>s.id===selected&&!s.missing)){
     observing='';
@@ -894,17 +933,15 @@ function updateUi(){
   const light=ranchLight(game),night=light.phase==='night';
   audio.setEnvironment(sky,night);
   const weatherIcon=night&&sky==='sun'?'moon':w.icon;
-  updateNightActions(home,total,night);
-  const date=icon(weatherIcon)+'<span>'+gameApi.seasons[game.season].name+' · 第 '+game.day+' 天</span><span class="weather-label">'+w.name+'</span><span class="time-phase">'+light.label+'</span><time>'+formatRanchTime(light.minute)+'</time>';
-  if(lastDate!==date){$('date').innerHTML=date;lastDate=date;}
-  $('date').dataset.phase=light.phase;
-  const weatherLabel='天气预报，'+light.label+'，今天'+w.name;
-  if($('date').getAttribute('aria-label')!==weatherLabel)$('date').setAttribute('aria-label',weatherLabel);
+  updateNightActions(home,total,light.phase);
+  updateClock(light,weatherIcon,w.name);
   if(panel==='weather'&&$('weather-now-time')){
     if(weatherSignature!==sky+':'+light.phase)renderPanel();
-    else text('weather-now-time',formatRanchTime(light.minute));
+    else{
+      text('weather-now-time',formatRanchTime(light.minute));
+      text('clock-detail',clockDetail(light));
+    }
   }
-  if((panel==='dog'||panel==='dogQuick')&&dogNightSignature!==dogNightState())renderPanel();
   $('whistle').disabled=game.rank<2||game.seconds-game.whistleAt<5||paused;
   const pauseLabel=paused?'继续游戏':'暂停';
   if($('pause').getAttribute('aria-label')!==pauseLabel||!$('pause').firstChild){$('pause').innerHTML=icon(paused?'play':'pause');$('pause').setAttribute('aria-label',pauseLabel);}
@@ -1133,7 +1170,7 @@ function runAction(name,v){
       break;
     }
     case 'recall':result=gameApi.recall(game);if(result){command=0;message='羊群正在归圈。';if(panel)setPanel(panel);}break;
-    case 'nightRecall':result=isNight(game)&&!game.event&&gameApi.recall(game);if(result){command=0;message='羊群正在归圈。';}break;
+    case 'nightRecall':result=ranchMinute(game)>=duskStart&&!game.event&&gameApi.recall(game);if(result){command=0;message='羊群正在归圈。';}break;
     case 'nightDefense':
       result=gameApi.setNightDefense(game,v);
       if(result){
@@ -1687,7 +1724,7 @@ function updateMarker(){
 function frame(now){
   const dt=Math.max(0,Math.min(.035,(now-previous)/1000));
   previous=now;
-  if(!document.hidden&&!saveStale&&!scene&&!paused&&!mapDialog.open&&panel!=='book'&&panel!=='counter'){
+  if(playing()){
     const x=Number(keys.has('d')||keys.has('arrowright'))-Number(keys.has('a')||keys.has('arrowleft'));
     const z=Number(keys.has('s')||keys.has('arrowdown'))-Number(keys.has('w')||keys.has('arrowup'));
     const n=Math.hypot(x,z)||1;

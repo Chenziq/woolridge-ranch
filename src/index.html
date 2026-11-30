@@ -15,7 +15,13 @@
       <div><h1>牧场好手</h1><span class="subtitle">溪谷牧场</span></div>
     </div>
     <div class="header-tools">
-      <button type="button" id="date" class="date" title="查看天气预报" aria-controls="panel" aria-expanded="false"></button>
+      <button type="button" id="date" class="date" title="查看时钟和天气" aria-controls="panel" aria-expanded="false">
+        <span id="date-icon" aria-hidden="true"></span><span id="date-label"></span><span id="date-weather" class="weather-label"></span>
+        <span class="ranch-clock">
+          <span class="clock-reading"><span id="clock-phase"></span><time id="clock-time">08:00</time></span>
+          <span class="clock-track" aria-hidden="true"><span id="clock-cursor"></span></span>
+        </span>
+      </button>
       <button id="settings" class="circle" type="button" aria-label="游戏设置" title="游戏设置" aria-controls="panel" aria-expanded="false" data-icon="settings"></button>
       <button id="pause" class="circle" aria-label="暂停" title="暂停"></button>
     </div>

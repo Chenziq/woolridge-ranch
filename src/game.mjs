@@ -6,7 +6,7 @@ import {advanceFields,giveStarterSeed,initializeFarm,pinCropOrder,shop,farmPlots
 import {capacityBonus,enclosureLayouts,finishExpansion,gateFor,initializeEnclosure,insidePen,openPenGates,penBounds,restInPen} from './enclosure.mjs';
 import {nextWorkerDay,stepWorkers,takeoverWorker,workerSheepDirective,workerWorking} from './workers.mjs';
 import {startRainPatrol} from './patrol.mjs';
-import {currentWeather,formatRanchTime,isNight,ranchLight,ranchMinute,rainedToday} from './daylight.mjs';
+import {advanceRanchClock,currentWeather,dayStart,formatRanchTime,isNight,migrateRanchClock,ranchLight,ranchMinute,rainedToday,wolfCheckTime} from './daylight.mjs';
 export const seasons = [
   { name:'春',grass:'#91ac5c',meadow:'#b3ba6c',trees:'#6c9548',grow:16 },
   { name:'夏',grass:'#84a94b',meadow:'#b9be61',trees:'#56823b',grow:12 },
@@ -218,13 +218,14 @@ export function newGame(){
   const game={version:2,rank:1,day:1,season:0,seasonDay:1,weather:'sun',coins:0,wool:0,dog:0,dogOwned:false,pen:0,pasture:0,
     built:{},projects:{bridge:0,orchard:0,trough:0},sheep:spots.slice(0,4).map(([x,z],i)=>sheepModel(i,{x,z})),boarded:[],
     player:{x:12.7,z:8.5,heading:Math.PI,target:null},pup:{x:11.5,z:9.1,heading:Math.PI,command:null,readyAt:0,bond:14},
-    task:task(),seconds:0,reward:false,fed:false,order:false,event:null,lastEvent:-5,plot:0,forage:[84,88,78,90,95,94,91,96],pastureWear:[],soilDryness:0,herdPlot:null,waterStop:null,land:{},
+    task:task(),seconds:0,clockMinutes:dayStart,reward:false,fed:false,order:false,event:null,lastEvent:-5,plot:0,forage:[84,88,78,90,95,94,91,96],pastureWear:[],soilDryness:0,herdPlot:null,waterStop:null,land:{},
     nightWatch:null,wildGrowth:0,wildGrassWear:{},builtTroughs:[],whistleAt:-10,mute:false,musicEnabled:true,effectsEnabled:true,ambienceEnabled:true,audioVolumes:{...defaultVolumes},nextId:4,free:false,firstPair:false,runningIn:false,grain:0,meal:0,hay:0,mushrooms:0,mushroomPatches:{},rainForMushrooms:false,diary:[]};
   initializeFarm(game);
   initializeEnclosure(game);
   return game;
 }
 export function upgradeSave(game){
+  migrateRanchClock(game);
   game.musicEnabled??=true;
   game.effectsEnabled??=true;
   game.ambienceEnabled??=game.effectsEnabled;
@@ -750,7 +751,6 @@ export function searchWithDog(game){
 }
 
 export const nightDefenseRank=10;
-const wolfCheckTime=20*60;
 export const watchLampOn=game=>Boolean(game.nightWatch?.lit||game.event?.type==='wolf'&&game.event.lit);
 export const dogWatching=game=>Boolean(game.nightWatch?.patrol||game.event?.type==='wolf'&&game.event.guard);
 function nightWatch(game){
@@ -940,7 +940,7 @@ export function evening(game){
     if(startRainPatrol(game))recordDiary(game,'雨后溪边发现三处落枝，可以安排巡护');
   }
   for(const [id,expires] of Object.entries(game.mushroomPatches))if(expires<=game.day)delete game.mushroomPatches[id];
-  game.order=false;game.fed=false;game.seconds=0;game.whistleAt=-10;game.runningIn=false;game.herdPlot=null;game.waterStop=null;
+  game.order=false;game.fed=false;game.seconds=0;game.clockMinutes=dayStart;game.whistleAt=-10;game.runningIn=false;game.herdPlot=null;game.waterStop=null;
   Object.assign(game.player,{x:12.7,z:8.5,heading:Math.PI,target:null});
   Object.assign(game.pup,{x:11.5,z:9.1,heading:Math.PI,command:null,readyAt:0,trail:null});
   clearDogLeisure(game.pup);
@@ -1137,8 +1137,10 @@ export function sendDog(game,x,z,skill){
 }
 export function step(game,dt,direction={x:0,z:0}){
   const {player,pup,sheep}=game;
+  const needsTime=dt*.80;
   const points=ranchWaterPoints(game);
   game.seconds+=dt;
+  advanceRanchClock(game,dt);
   advanceWildGrowth(game,dt,pastureDrought(game));
   checkNightWolf(game);
   const e=game.event;
@@ -1235,8 +1237,8 @@ export function step(game,dt,direction={x:0,z:0}){
   }
   const crossingWait=bridgeQueue(game,active,directives);
   for(const s of visible){
-    s.hunger=clamp(s.hunger+dt*(s.home?.09:.29),0,100);
-    s.thirst=clamp(s.thirst+dt*(s.home?.085:.22)*hydrationRate,0,100);
+    s.hunger=clamp(s.hunger+needsTime*(s.home?.09:.29),0,100);
+    s.thirst=clamp(s.thirst+needsTime*(s.home?.085:.22)*hydrationRate,0,100);
     if(game.runningIn && !s.home)s.guided=15;
     s.mood=Math.max(0,s.mood-dt);
     s.guided=Math.max(0,(s.guided||0)-dt);

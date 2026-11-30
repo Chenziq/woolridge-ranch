@@ -27,7 +27,15 @@ svg{width:19px;height:19px;display:block;flex:none;stroke:currentColor;stroke-wi
 .header-tools,.date{display:flex;align-items:center;gap:.65rem}
 .date{background:#fbf7eb;border:1px solid #e5ddc9;padding:.58rem .82rem;border-radius:20px;font-size:.83rem;white-space:nowrap}
 .date svg{width:17px;height:17px;color:#7f6330}
-.date time{padding-left:.58rem;border-left:1px solid var(--rim);color:#4f5e48}
+.ranch-clock{display:grid;gap:.23rem;padding-left:.54rem;border-left:1px solid var(--rim);color:#415740}
+.clock-reading{display:flex;align-items:baseline;gap:.34rem}
+#clock-time{font-weight:700;font-variant-numeric:tabular-nums}
+#clock-phase{font-size:.72em}
+.clock-track{height:4px;border-radius:4px;background:linear-gradient(to right,#99b275 0 var(--dusk-point),#ce9759 var(--dusk-point) var(--night-point),#6b7b9c var(--night-point) 100%);position:relative}
+#clock-cursor{position:absolute;left:var(--clock-point);top:-1px;width:6px;height:6px;border:1px solid #fff9ec;border-radius:50%;background:#344930;transform:translateX(-50%)}
+.date[data-phase=night] .ranch-clock{color:#425679}
+.date[data-running=false] #clock-cursor{background:#746b5a}
+.clock-detail{font-variant-numeric:tabular-nums}
 .date[aria-expanded=true]{background:#e4ead4;border-color:#9eac88}
 #settings[aria-expanded=true]{background:#e4ead4;border-color:#9eac88}
 #pause[data-paused=true]{background:#e4ead4;border-color:#9eac88}
@@ -137,7 +145,9 @@ canvas{width:100%;height:100%;display:block;touch-action:none;cursor:crosshair}
   .brand-mark{width:33px;height:33px;border-radius:10px;flex:none}
   .brand-mark svg{width:23px;height:23px}
   .brand h1{font-size:1.12rem;white-space:nowrap;letter-spacing:.045em}
-  .subtitle,.date time{display:none}
+  .subtitle,.date .weather-label,#clock-phase{display:none}
+  .ranch-clock{padding-left:.31rem}
+  .date svg{width:13px;height:13px}
   .header-tools{gap:.22rem}
   .date{font-size:.71rem;gap:.28rem;min-height:42px;padding:.42rem .5rem}
   .header-tools button.circle{width:39px;height:42px;min-height:42px}
@@ -486,14 +496,9 @@ body[data-scene] .playfield>:not(#world):not(#fallback){visibility:hidden}
 .pasture-tag[data-kind=patrol]{background:#f5e9d1;color:#62482d}
 .pasture-tag[data-kind=patrol][aria-current=true]{background:#7a5b38;color:#fff7e2}
 
-.date .time-phase{display:none}
 .date[data-phase=night] svg{color:#506786}
 .date[data-phase=dusk] svg{color:#9a5c35}
 .map-destination[data-kind=patrol]{--destination-fill:#85633e;width:34px}
-@media(max-width:570px){
-  .date[data-phase=night] .weather-label,.date[data-phase=dusk] .weather-label{display:none}
-  .date[data-phase=night] .time-phase,.date[data-phase=dusk] .time-phase{display:inline}
-}
 
 .field-warning.night-reminder{--button-fill:#e3eaf4;--button-hover:#fff7dc;background:#24354d;color:#fff9ec;border-color:#7c92ac}
 .night-reminder button{min-height:40px;color:#263750}
