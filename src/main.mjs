@@ -74,7 +74,7 @@ let shopTopic=null,shopHotspot=null,dogMenuAnchor=null;
 const diaryChapters=['放牧日程','订单','磨坊与谷仓','牧场纪事','雇工排班','四季供货'];
 const supplyPage=diaryChapters.length-1;
 const diaryLength=()=>game.free?diaryChapters.length:game.rank>=7?5:4;
-const releaseVersion='0.5.13';
+const releaseVersion='0.5.14';
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
 const openingScenes=[
   {title:'沿溪而来',story:'你沿着溪流走进山谷，来接手一座空置的老牧场。',
@@ -758,6 +758,8 @@ function renderPanel(){
     stack(action('重看开场','replayOpening'))+
     '<section class="settings-about" aria-label="开发者信息"><h3>开发者信息</h3><dl><div><dt>开发协作</dt><dd>Codex</dd></div><div><dt>3D 引擎</dt><dd>Three.js</dd></div><div><dt>当前版本</dt><dd><strong>v'+releaseVersion+'</strong></dd></div></dl></section>'+
     '<details class="settings-section" open><summary>更新日志</summary><strong class="release-version">v'+releaseVersion+'</strong><ul>'+
+    '<li>修复双指缩放经过场景标记时误开面板的问题。</li></ul>'+
+    '<strong class="release-version">v0.5.13</strong><ul>'+
     '<li>视角工具栏新增抓手，可用鼠标或手指拖动牧场画面。</li></ul>'+
     '<strong class="release-version">v0.5.12</strong><ul>'+
     '<li>午夜后继续经营，凌晨天色渐亮。早上 08:00 起可自动日结，时钟持续运行。</li></ul>'+
@@ -838,20 +840,14 @@ function addMapTag(tag){
   const b=document.createElement('button');
   b.className='pasture-tag';b.dataset.kind=tag.kind;b.type='button';
   if(tag.kind==='land'){b.innerHTML=icon('lock');b.setAttribute('aria-label',tag.aria());}
-  let touch=null,lastTouch=-Infinity;
-  b.addEventListener('pointerdown',e=>{
-    if(e.pointerType==='touch')touch={x:e.clientX,y:e.clientY,id:e.pointerId};
-  });
-  b.addEventListener('pointercancel',()=>{touch=null;});
+  let lastTouch=-Infinity;
   b.addEventListener('pointerup',e=>{
-    if(touch?.id!==e.pointerId)return;
-    const tap=Math.hypot(e.clientX-touch.x,e.clientY-touch.y)<11;
-    touch=null;
-    if(!tap)return;
-    lastTouch=e.timeStamp;tag.run();
+    if(e.pointerType!=='touch')return;
+    lastTouch=e.timeStamp;
+    if(pointerDown?.tag===b&&isWorldTap(e,11))tag.run();
   });
   b.addEventListener('click',e=>{
-    if(!e.detail||e.timeStamp-lastTouch>600)tag.run();
+    if(!e.detail||e.pointerType!=='touch'&&e.timeStamp-lastTouch>600)tag.run();
   });
   $('pasture-labels').appendChild(b);
   tag.node=b;
@@ -1681,24 +1677,32 @@ window.addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));
 window.addEventListener('blur',()=>{keys.clear();save();});
 window.addEventListener('pagehide',save);
 canvas.addEventListener('wheel',e=>{e.preventDefault();world?.zoom(Math.sign(e.deltaY)*-.12);},{passive:false});
-canvas.addEventListener('pointerdown',e=>{
+const worldSurface=$('playfield');
+worldSurface.addEventListener('pointerdown',e=>{
   if(paused||e.button!==0)return;
+  const tag=e.pointerType==='touch'?e.target.closest('.pasture-tag'):null;
+  if(e.target!==canvas&&!tag)return;
   pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
-  canvas.setPointerCapture(e.pointerId);
+  (tag||canvas).setPointerCapture(e.pointerId);
   if(pointers.size===2){
     delete canvas.dataset.dragging;
     const [a,b]=pointers.values();pinch=Math.hypot(a.x-b.x,a.y-b.y);pointerDown=null;return;
   }
-  if(pointers.size===1)pointerDown={id:e.pointerId,x:e.clientX,y:e.clientY,moved:false};
+  if(pointers.size===1)pointerDown={id:e.pointerId,x:e.clientX,y:e.clientY,moved:false,tag};
 });
-canvas.addEventListener('pointermove',e=>{
-  if(pointers.has(e.pointerId))pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+worldSurface.addEventListener('pointermove',e=>{
+  if(!pointers.has(e.pointerId))return;
+  pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
   if(pinch!==null&&pointers.size===2){
     const [a,b]=pointers.values(),distance=Math.hypot(a.x-b.x,a.y-b.y);
     world?.zoom((distance-pinch)*.009);pinch=distance;return;
   }
   if(!pointerDown||e.pointerId!==pointerDown.id)return;
   const dx=e.clientX-pointerDown.x,dy=e.clientY-pointerDown.y;
+  if(pointerDown.tag){
+    if(Math.hypot(dx,dy)>=11)pointerDown.moved=true;
+    return;
+  }
   if(pointerDown.moved||Math.hypot(dx,dy)>7){
     if(grabbing){canvas.dataset.dragging='true';panView(dx,dy);}
     else world?.turn(-dx*.006);
@@ -1711,14 +1715,19 @@ function cancelPointer(e){
   if(pointers.size<2)pinch=null;
   delete canvas.dataset.dragging;
 }
-canvas.addEventListener('pointercancel',cancelPointer);
-canvas.addEventListener('lostpointercapture',cancelPointer);
-canvas.addEventListener('pointerup',e=>{
+worldSurface.addEventListener('pointercancel',cancelPointer);
+worldSurface.addEventListener('lostpointercapture',cancelPointer);
+function isWorldTap(e,limit){
+  return !paused&&!grabbing&&pointerDown?.id===e.pointerId&&!pointerDown.moved&&
+    Math.hypot(e.clientX-pointerDown.x,e.clientY-pointerDown.y)<limit;
+}
+worldSurface.addEventListener('pointerup',e=>{
   pointers.delete(e.pointerId);if(pointers.size<2)pinch=null;
   if(!pointerDown||e.pointerId!==pointerDown.id)return;
-  const moved=pointerDown.moved;pointerDown=null;
+  const tap=!pointerDown.tag&&isWorldTap(e,8);
+  pointerDown=null;
   delete canvas.dataset.dragging;
-  if(moved||grabbing||paused)return;
+  if(!tap)return;
   const groundOnly=e.pointerType==='touch'&&game.rank===1;
   const p=world?.pick(e,game,{groundOnly});if(!p)return;
   if(command){
