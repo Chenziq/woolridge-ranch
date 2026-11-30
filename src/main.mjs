@@ -56,12 +56,12 @@ let firstOpening=game?.version!==2||!ranks[game.rank-1]||!Array.isArray(game.she
 if(firstOpening)game=gameApi.newGame();
 gameApi.upgradeSave(game);
 const canvas=$('world');
-const minimap=createMinimap($('minimap-canvas'));
+let world;
+const minimap=createMinimap($('minimap-canvas'),{viewport:()=>world?.viewFootprint?.()});
 const mapDialog=$('world-map'),mapCanvas=$('world-map-canvas');
 const sceneDialog=$('scene-transition');
 const largeMap=createMinimap(mapCanvas,{large:true});
 let mapPins=[],mapLinks=[],mapPlacement=null;
-let world;
 try{world=createWorld(canvas);}catch(error){console.error(error);$('fallback').hidden=false;}
 let selected=null, panel='', command=0, paused=false, near=false, atlas=false, observing='', noticeTime, previous=performance.now(), lastWrite=0,lastUi=0, pointerDown=null;
 let grabbing=false;
@@ -74,7 +74,7 @@ let shopTopic=null,shopHotspot=null,dogMenuAnchor=null;
 const diaryChapters=['放牧日程','订单','磨坊与谷仓','牧场纪事','雇工排班','四季供货'];
 const supplyPage=diaryChapters.length-1;
 const diaryLength=()=>game.free?diaryChapters.length:game.rank>=7?5:4;
-const releaseVersion='0.5.14';
+const releaseVersion='0.5.15';
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
 const openingScenes=[
   {title:'沿溪而来',story:'你沿着溪流走进山谷，来接手一座空置的老牧场。',
@@ -758,6 +758,8 @@ function renderPanel(){
     stack(action('重看开场','replayOpening'))+
     '<section class="settings-about" aria-label="开发者信息"><h3>开发者信息</h3><dl><div><dt>开发协作</dt><dd>Codex</dd></div><div><dt>3D 引擎</dt><dd>Three.js</dd></div><div><dt>当前版本</dt><dd><strong>v'+releaseVersion+'</strong></dd></div></dl></section>'+
     '<details class="settings-section" open><summary>更新日志</summary><strong class="release-version">v'+releaseVersion+'</strong><ul>'+
+    '<li>小地图新增镜头视野框，随拖动、旋转和缩放更新。</li></ul>'+
+    '<strong class="release-version">v0.5.14</strong><ul>'+
     '<li>修复双指缩放经过场景标记时误开面板的问题。</li></ul>'+
     '<strong class="release-version">v0.5.13</strong><ul>'+
     '<li>视角工具栏新增抓手，可用鼠标或手指拖动牧场画面。</li></ul>'+
@@ -1815,6 +1817,7 @@ function frame(now){
   requestAnimationFrame(frame);
 }
 $('minimap').hidden=!minimap;
+$('minimap-view-key')?.toggleAttribute('hidden',!world?.viewFootprint);
 const compactAssignment=matchMedia('(max-width:570px), (max-height:480px) and (orientation:landscape)');
 const assignmentDefault=()=>!compactAssignment.matches||game.rank<=2&&matchMedia('(orientation:portrait)').matches;
 function expandAssignment(expanded){

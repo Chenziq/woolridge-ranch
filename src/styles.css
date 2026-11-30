@@ -279,6 +279,7 @@ canvas{width:100%;height:100%;display:block;touch-action:none;cursor:crosshair}
 .mini-player{background:#b34e32;clip-path:polygon(50% 0,100% 100%,50% 76%,0 100%)}
 .mini-sheep{border-radius:50%;background:#fffdf2;border:1px solid #514a3e}
 .mini-field{border-radius:48%;background:#668d55}
+.mini-viewport{border:1.5px solid #294a3f;border-radius:2px;background:#fffcdf}
 .mini-water{border-radius:0 62% 60% 60%;background:#237678;transform:rotate(45deg) scale(.84)}
 .watch-map-legend{display:flex;flex-wrap:wrap;column-gap:.65rem;margin-top:.37rem;padding-top:.35rem;border-top:1px solid #e5dcc5;font-size:.71rem}
 .watch-map-legend .mini-wolf{width:8px;height:8px;margin-inline:2px;background:#a02836;transform:rotate(45deg)}

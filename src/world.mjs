@@ -765,6 +765,7 @@ export function createWorld(canvas){
   const projected=new T.Vector3();
   const desiredFocus=new T.Vector3();
   const ray=new T.Raycaster(), pointer=new T.Vector2();
+  const mapCorners=[[-1,1],[1,1],[1,-1],[-1,-1]];
   function resize(){
     const rect=canvas.getBoundingClientRect();
     if(rect.width!==width||rect.height!==heightPx){
@@ -992,6 +993,16 @@ export function createWorld(canvas){
     projected.set(x,height(x,z)+y,z).project(camera);
     return {x:(projected.x+1)*width/2,y:(1-projected.y)*heightPx/2};
   }
+  function viewFootprint(){
+    if(!width||!heightPx||book||atCounter||cameraShot)return null;
+    return mapCorners.map(([x,y])=>{
+      ray.setFromCamera(pointer.set(x,y),camera);
+      // Atlas corners can extend past the terrain and below the ground plane.
+      const {origin,direction}=ray.ray;
+      ray.ray.at(-origin.y/direction.y,projected);
+      return {x:projected.x,z:projected.z};
+    });
+  }
   function pick(event,game,{groundOnly=false}={}){
     const rect=canvas.getBoundingClientRect();
     const px=event.clientX-rect.left,py=event.clientY-rect.top;
@@ -1045,7 +1056,7 @@ export function createWorld(canvas){
       mapBounds.centerZ-mapBounds.halfDepth,mapBounds.centerZ+mapBounds.halfDepth);
     return true;
   }
-  return {draw,pick,toScreen,troughSiteClear,
+  return {draw,pick,toScreen,viewFootprint,troughSiteClear,
     book:on=>{if(book!==on)bookImage='';book=on;},
     shopCounter:on=>{
       if(on&&!atCounter)shopGreetsAt=matchMedia('(prefers-reduced-motion: reduce)').matches?Infinity:0;

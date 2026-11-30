@@ -88,7 +88,39 @@ function sheepMarks(ctx,sheep,selected,px,pz){
     }
   }
 }
-export function createMinimap(canvas,{large=false}={}){
+function drawViewport(ctx,corners,project){
+  // Keep the visible portion outlined even when the camera includes the entire ranch.
+  let polygon=corners;
+  for(const [axis,edge,sign] of [['x',minX,1],['x',maxX,-1],['z',minZ,1],['z',maxZ,-1]]){
+    if(!polygon.length)return;
+    const clipped=[];
+    let previous=polygon.at(-1);
+    for(const point of polygon){
+      const inside=(point[axis]-edge)*sign>=0;
+      if(inside!==((previous[axis]-edge)*sign>=0)){
+        const ratio=(edge-previous[axis])/(point[axis]-previous[axis]);
+        clipped.push({x:previous.x+(point.x-previous.x)*ratio,z:previous.z+(point.z-previous.z)*ratio});
+      }
+      if(inside)clipped.push(point);
+      previous=point;
+    }
+    polygon=clipped;
+  }
+  if(polygon.length<3)return;
+  ctx.save();
+  ctx.beginPath();
+  for(const [i,point] of polygon.entries()){
+    const {x,y}=project(point.x,point.z);
+    if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);
+  }
+  ctx.closePath();
+  ctx.fillStyle='#fffcdf35';ctx.fill();
+  ctx.lineJoin='round';
+  ctx.strokeStyle='#fffbed';ctx.lineWidth=3.4;ctx.stroke();
+  ctx.strokeStyle='#294a3f';ctx.lineWidth=1.35;ctx.stroke();
+  ctx.restore();
+}
+export function createMinimap(canvas,{large=false,viewport}={}){
   const ctx=canvas.getContext('2d');
   const background=document.createElement('canvas');
   const base=background.getContext('2d');
@@ -176,12 +208,15 @@ export function createMinimap(canvas,{large=false}={}){
     const wolf=!large&&game.event?.type==='wolf'?game.event:null;
     const watching=!large&&game.dogOwned&&dogWatching(game);
     const patrol=watching&&game.nightWatch?.patrol;
+    const corners=viewport?.();
     const description=(large?'北向牧场大地图':'北向牧场小地图')+'，标出牧羊人、羊群、草场、水槽、商店、农田、工人和未解锁区域'+
+      (corners?'，深绿描边表示当前镜头视野':'')+
       (game.sheep.some(animal=>animal.missing)?'，有羊待寻找':'')+(wolf?'，红色菱形标出狼的位置':'')+
       (patrol?'，蓝色虚线标出麦芽沿圈门的巡逻路线':watching?'，蓝色圆点标出警戒中的麦芽':'');
     if(description!==accessible){accessible=description;canvas.setAttribute('aria-label',description);}
     ctx.setTransform(dpr,0,0,dpr,0,0);
     ctx.drawImage(background,0,0,width,height);
+    if(corners)drawViewport(ctx,corners,project);
     if(placement){
       const x=px(placement.x),y=pz(placement.z);
       ctx.strokeStyle=placement.error?'#a14e36':'#226c70';ctx.lineWidth=1.75;
