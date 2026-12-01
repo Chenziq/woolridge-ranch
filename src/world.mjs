@@ -1,10 +1,11 @@
+import {coop,coopBuilt,coopUnlocked,chickensOutside,henCount} from './chickens.mjs';
 import * as T from './vendor/three.module.js';
 import {createSheep,poseSheep} from './sheep-model.mjs';
 import {createSheepdog,createShepherd,poseSheepdog,poseShepherd} from './ranch-characters.mjs';
 import {createWeatherView,weatherLook} from './weather-view.mjs';
 import {createPastureVisuals,createWildGrassVisuals} from './pasture-visuals.mjs';
 import {pastureDistance} from './pasture-growth.mjs';
-import {river,seasons,weather,mapBounds,facilities,kennel,grazingPlots,waterPoints,ranchWaterPoints,findWaterPoint,waterOpen,lands,landOpen,regionAt,landLimits,track,meadowGround,terrainPoint as chart,mushroomPlots,mushroomsRipe,watchLampOn,dogWatching} from './game.mjs';
+import {river,seasons,weather,mapBounds,facilities,kennel,grazingPlots,waterPoints,ranchWaterPoints,findWaterPoint,waterOpen,lands,landOpen,regionAt,landLimits,track,meadowGround,terrainPoint as chart,mushroomPlots,mushroomsRipe,watchLampOn,dogWatching} from './game.mjs?v=0.6.0';
 import {crops,farmPlots,shop,isRipe,fieldMoisture} from './farming.mjs';
 import {enclosureLayouts,mainGate,sideGate} from './enclosure.mjs';
 import {workersPresent} from './workers.mjs';
@@ -255,6 +256,75 @@ function millModel(g){
   sails.rotation.z=.48;
   return sails;
 }
+function buildChickenCoop(parent){
+  const site=new T.Group(),house=new T.Group(),sign=new T.Group();
+  parent.add(site);site.add(house,sign);
+  const {x,z,halfX,halfZ,door}=coop;
+  const ground=height(x,z);
+  const ochre=mat('#ccaa66'),paint=mat('#e0bb77'),planks=mat('#b0824c');
+  const feather=mat('#fff0d4'),russet=mat('#cb8551'),comb=mat('#b9513c'),beak=mat('#e6ac52');
+  const signY=height(door.x,door.z);
+  box(sign,darkWood,door.x,signY+.48,door.z,.12,.96,.14);
+  box(sign,ochre,door.x,signY+.88,door.z,.83,.48,.10);
+  puff(sign,feather,door.x,signY+.88,door.z+.065,.13,.16,.04);
+  box(house,planks,x,ground+.12,z+1.28,3.15,.28,2.32);
+  box(house,paint,x,ground+.87,z+1.28,2.95,1.54,2.04);
+  box(house,darkWood,x,ground+.67,z+.22,.80,1.09,.08);
+  box(house,trim,x,ground+.19,z-.11,1.05,.14,.76);
+  for(const side of [-1,1]){
+    const tile=box(house,roof,x+side*.80,ground+1.78,z+1.28,1.81,.17,2.46);
+    tile.rotation.z=-side*.30;
+    const end=box(house,trim,x+side*.80,ground+1.78,z+.055,1.82,.12,.10);
+    end.rotation.z=-side*.30;
+  }
+  box(house,trim,x,ground+2.10,z+1.28,.15,.13,2.55);
+  for(const side of [-1,1]){
+    fence(house,[x+side*halfX,z-halfZ],[x+side*halfX,z+halfZ]);
+    fence(house,[x+side*halfX,z-halfZ],[x+side*.93,z-halfZ]);
+  }
+  fence(house,[x-halfX,z+halfZ],[x+halfX,z+halfZ]);
+  for(const [dx,tint] of [[1.75,ochre],[-1.75,mat('#70a3a1')]]){
+    box(house,wood,x+dx,ground+.13,z-.72,.70,.27,.44);
+    box(house,tint,x+dx,ground+.28,z-.72,.55,.05,.31);
+  }
+  box(house,ochre,x-1.10,ground+.20,z+.03,.69,.15,.53);
+  const eggs=Array.from({length:4},(_,i)=>puff(house,feather,x-1.3+i*.13,ground+.30,z+.02,.065,.086,.064));
+
+  const hens=Array.from({length:henCount},(_,i)=>{
+    const bird=new T.Group(),head=new T.Group();
+    house.add(bird);bird.add(head);
+    const coat=i?russet:feather;
+    puff(bird,coat,0,.37,0,.24,.26,.33);
+    puff(bird,coat,0,.49,-.25,.13,.19,.16);
+    for(const side of [-1,1])puff(bird,coat,side*.18,.39,-.035,.086,.13,.24);
+    head.position.set(0,.50,.20);
+    puff(head,coat,0,.055,.015,.13,.16,.13);
+    puff(head,comb,0,.205,.004,.045,.073,.095);
+    puff(head,beak,0,.026,.153,.057,.042,.088);
+    for(const side of [-1,1])puff(head,nose,side*.114,.095,.068,.026,.028,.022);
+    const feet=[-.08,.08].map(side=>box(bird,beak,side,.11,.033,.037,.21,.048));
+    return {bird,head,feet};
+  });
+  return (game,time)=>{
+    site.visible=coopUnlocked(game);
+    const built=coopBuilt(game);
+    house.visible=built;
+    if(!built)return;
+    eggs.forEach((egg,i)=>egg.visible=i<game.chickens.nest);
+    const outside=chickensOutside(game);
+    hens.forEach(({bird,head,feet},i)=>{
+      const angle=time*.77+i*Math.PI;
+      const step=outside?Math.sin(time*9+i):0;
+      const px=x+(i-.5)*1.4+(outside?Math.cos(angle)*.73:0);
+      const pz=z-.30+(outside?Math.sin(angle)*1.13:0);
+      bird.position.set(px,height(px,pz)+Math.abs(step)*.044,pz);
+      bird.rotation.y=outside?Math.atan2(-Math.sin(angle)*.73,Math.cos(angle)*1.13):Math.PI+i*.55;
+      head.rotation.x=(outside?1:.55)*Math.pow(Math.max(0,Math.sin(time*2.6+i*1.7)),6)*.84;
+      feet.forEach((foot,n)=>foot.rotation.x=step*(n?1:-1)*.42);
+    });
+  };
+}
+
 function barnModel(g){
   const {x,z}=facilities.barn,y=height(x,z);
   const paint=mat('#a96348');
@@ -678,6 +748,7 @@ export function createWorld(canvas){
   for(const [x,z,s] of [[-58,53,1.9],[-56,64,1.79],[-45,65,1.8],[-26,60,1.94],[-17,58,1.56],[-6,66,1.67],[3,55,1.78],[10,65,1.63],[31,66,1.95],[39,56,1.89],[46,60,1.75],[52,65,1.73],[59,54,1.85]])pine(base,x,z,s);
   const sails=millModel(base);barnModel(base);
   buildShop(base);
+  const drawChickenCoop=buildChickenCoop(base);
   const drawFields=fieldModels(base);
   const fields=grainBeds(base);
   for(let i=0;i<34;i++){
@@ -881,6 +952,7 @@ export function createWorld(canvas){
     if(game.built.mill)sails.rotation.z-=dt*(.28+look.wind*.57);
     fields.visible=!!game.built.barn&&!game.farm.firstHarvest&&game.season!==3;
     drawFields.forEach(drawField=>drawField(game));
+    drawChickenCoop(game,t);
     pens.forEach((group,stage)=>{group.visible=game.enclosure.stage===stage;});
     previews.forEach((line,stage)=>{line.visible=stage>game.enclosure.stage&&stage===(previewStage||game.enclosure.pending);});
     closedSide.visible=game.enclosure.stage>=2&&!game.enclosure.secondOpen;
@@ -1021,6 +1093,10 @@ export function createWorld(canvas){
       if(game.dogOwned&&Math.hypot(px-dogSign.x,py-dogSign.y)<Math.max(16,zoom*12))return {kennel:true,x:kennel.x,z:kennel.z};
       const store=toScreen(shop.x,shop.z,2.1);
       if(Math.hypot(px-store.x,py-store.y)<Math.max(17,zoom*13))return {shop:true,x:shop.door.x,z:shop.door.z};
+      if(coopUnlocked(game)){
+        const hatch=toScreen(coop.door.x,coop.door.z,.95);
+        if(Math.hypot(px-hatch.x,py-hatch.y)<Math.max(16,zoom*11))return {coop:true,...coop.door};
+      }
       const feature=Object.entries(facilities).find(([,f])=>{
         const p=toScreen(f.x,f.z,2.9);
         return Math.hypot(px-p.x,py-p.y)<Math.max(20,zoom*15);

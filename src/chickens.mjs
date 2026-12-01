@@ -1,0 +1,91 @@
+// The reserved site sits on the east approach to the southern bridge.
+import {cropStock,nearShop,useCropStock} from './farming.mjs';
+import {currentWeather,duskStart,ranchMinute} from './daylight.mjs';
+
+export const coop={name:'松林鸡舍',x:2.7,z:38,halfX:3.1,halfZ:2.6,door:{x:2.7,z:34.6},cost:180};
+export const henCount=2,coopCapacity=4,eggOrderCount=4,eggOrderReward=34,feedPrice=6,eggPrice=7;
+export const coopUnlocked=game=>Boolean(game.land?.pines);
+export const nearCoop=game=>Math.hypot(game.player.x-coop.door.x,game.player.z-coop.door.z)<=4;
+export const coopBuilt=game=>Boolean(game.chickens?.built);
+export function initializeChickens(game){
+  game.chickens??={built:false,deposit:0,feed:0,eggs:0,nest:0,careDays:0,bedding:0,fed:false,watered:false,door:false,orderDone:false};
+}
+export function buildCoop(game,installment=false){
+  const flock=game.chickens;
+  if(!coopUnlocked(game)||flock.built)return false;
+  const outstanding=coop.cost-flock.deposit;
+  const price=installment&&!flock.deposit?coop.cost/2:outstanding;
+  if(game.coins<price)return false;
+  game.coins-=price;
+  if(price<outstanding){flock.deposit+=price;return true;}
+  Object.assign(flock,{built:true,deposit:0,feed:3});
+  return true;
+}
+export const canLetOut=game=>ranchMinute(game)>=8*60&&ranchMinute(game)<duskStart&&['sun','cloud'].includes(currentWeather(game));
+export const chickensOutside=game=>coopBuilt(game)&&game.chickens.door&&canLetOut(game);
+export const eggOrderReady=game=>coopBuilt(game)&&!game.chickens.orderDone&&game.chickens.careDays>=2&&game.chickens.eggs>=eggOrderCount;
+
+export function careForChickens(game,action){
+  if(!coopBuilt(game)||!nearCoop(game))return '';
+  const flock=game.chickens;
+  switch(action){
+    case 'feed':
+      if(flock.fed||!flock.feed)return '';
+      flock.feed--;flock.fed=true;
+      return '两只母鸡已吃上禽粮。';
+    case 'water':
+      if(flock.watered)return '';
+      flock.watered=true;return '给鸡舍添满了水。';
+    case 'clean':
+      if(!flock.bedding)return '';
+      flock.bedding=0;return '换好了干铺料。';
+    case 'door':
+      if(!flock.door&&!canLetOut(game))return '';
+      flock.door=!flock.door;return flock.door?'打开了鸡栏门，母鸡在围场活动。':'清点完毕，两只母鸡已回棚。';
+    case 'collect': {
+      const count=flock.nest;
+      if(!count)return '';
+      flock.eggs+=count;flock.nest=0;
+      return '捡了 '+count+' 枚鸡蛋。';
+    }
+    default:return '';
+  }
+}
+
+export function finishChickenDay(game){
+  if(!coopBuilt(game))return 0;
+  const flock=game.chickens;
+  const eggs=flock.fed&&flock.watered&&flock.bedding<3?henCount:0;
+  if(eggs){
+    flock.careDays++;
+    flock.nest+=eggs;
+  }
+  flock.bedding=Math.min(3,flock.bedding+1);
+  flock.fed=false;flock.watered=false;flock.door=false;
+  return eggs;
+}
+
+export function buyChickenFeed(game){
+  if(!coopBuilt(game)||!nearShop(game)||game.coins<feedPrice)return false;
+  game.coins-=feedPrice;game.chickens.feed++;
+  return true;
+}
+export function millChickenFeed(game){
+  if(!coopBuilt(game)||!game.built.mill||cropStock(game,'corn')<2||cropStock(game,'wheat')<1)return false;
+  useCropStock(game,'corn',2);useCropStock(game,'wheat',1);game.chickens.feed+=4;
+  return true;
+}
+export function deliverEggOrder(game){
+  if(!nearShop(game)||!eggOrderReady(game))return false;
+  game.chickens.eggs-=eggOrderCount;
+  game.chickens.orderDone=true;
+  game.coins+=eggOrderReward;
+  return true;
+}
+export function sellChickenEgg(game){
+  if(!coopBuilt(game)||!nearShop(game))return false;
+  const flock=game.chickens;
+  if(flock.eggs<=(flock.orderDone?0:eggOrderCount))return false;
+  flock.eggs--;game.coins+=eggPrice;
+  return true;
+}

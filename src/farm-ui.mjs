@@ -1,3 +1,4 @@
+import * as poultry from './chickens.mjs';
 import * as F from './farming.mjs';
 import * as W from './workers.mjs';
 import * as E from './enclosure.mjs';
@@ -64,6 +65,40 @@ function tradeForm(mode,id,count,rate,disabled){
     '<label>数量 <input name="quantity" type="number" min="1" max="'+Math.max(1,count)+'" value="1" required inputmode="numeric"'+(disabled?' disabled':'')+'></label>'+
     '<output aria-live="polite">'+rate+' 金币</output>'+button(mode==='buy'?'购买':'出售',disabled)+'</form>';
 }
+export function chickenOrderRow(game,{row,action},indoors=false){
+  const flock=game.chickens;
+  if(!poultry.coopBuilt(game))return '';
+  return row('第一篮鸡蛋',flock.orderDone?'已交付 · 收到 '+poultry.eggOrderReward+' 金币':
+    '库存 '+flock.eggs+' / '+poultry.eggOrderCount+' 枚 · '+poultry.eggOrderReward+' 金币 · 无截止日',
+    flock.orderDone?'':action(indoors?'交付鸡蛋':'前往商店',indoors?'eggOrder':'eggTrip',{
+      disabled:indoors&&!F.nearShop(game)||!poultry.eggOrderReady(game),primary:true}));
+}
+
+export function chickenPanel(game,ui,{remote=false}={}){
+  const {row,action,stack}=ui;
+  const flock=game.chickens;
+  if(!poultry.coopUnlocked(game))return '<p>购入南部松林后，可以建造鸡舍。</p>';
+  if(!flock.built){
+    const balance=poultry.coop.cost-flock.deposit;
+    return '<p>南桥东侧的林边空地可建一座木鸡舍。完工后领两只母鸡和三份禽粮。</p>'+
+      row('木鸡舍','4 个鸡位 · '+(flock.deposit?'已付 '+flock.deposit+' · 尾款 ':'造价 ')+balance+' 金币',
+        action(flock.deposit?'付尾款建成':'建造鸡舍','buildCoop',{disabled:game.coins<balance,primary:true}))+
+      stack(...(flock.deposit?[]:[action('先付 90 金币订金','buildCoop',{value:'deposit',disabled:game.coins<90})]),
+        action('前往鸡舍工地','walkCoop'));
+  }
+  const accessible=!remote&&poultry.nearCoop(game);
+  const state=poultry.chickensOutside(game)?'在围场活动':'在棚内休息';
+  return '<p>2 / '+poultry.coopCapacity+' 个鸡位 · 两只母鸡'+state+'。喂食、饮水和干铺料齐备后，下一次日结产蛋。</p>'+
+    (accessible?'':stack(action('前往松林鸡舍','walkCoop',{primary:true})))+
+    row('禽粮','库存 '+flock.feed+' 份 · '+(flock.fed?'今天已喂':'今天未喂'),action(flock.fed?'已喂食':'喂禽粮','chickenCare',{value:'feed',disabled:!accessible||flock.fed||!flock.feed}))+
+    row('饮水',flock.watered?'水盆已添满':'今天还没添水',action('添水','chickenCare',{value:'water',disabled:!accessible||flock.watered}))+
+    row('铺料',flock.bedding>=3?'铺料潮脏，换好才能继续产蛋':flock.bedding?'还能使用，可以提前更换':'干燥整洁',action('更换铺料','chickenCare',{value:'clean',disabled:!accessible||!flock.bedding}))+
+    row('鸡栏',poultry.canLetOut(game)?'可以放到围场活动':'天色或天气不适合出栏',action(flock.door?'清点回栏':'打开鸡栏','chickenCare',{value:'door',disabled:!accessible||!flock.door&&!poultry.canLetOut(game)}))+
+    row('鸡窝','待捡 '+flock.nest+' 枚 · 已入库 '+flock.eggs+' 枚',action('捡鸡蛋','chickenCare',{value:'collect',disabled:!accessible||!flock.nest,primary:!!flock.nest}))+
+    row('合格照料日',flock.careDays+' 天 · 每个合格日可产 2 枚鸡蛋')+
+    chickenOrderRow(game,ui);
+}
+
 export function shopPanel(game,tab,ui,indoors=false,greeting=''){
   const {row,action,stack}=ui;
   if(game.rank<6)return '<p>溪谷商店在牧场 6 级开放。</p>';
@@ -75,7 +110,8 @@ export function shopPanel(game,tab,ui,indoors=false,greeting=''){
     '<div class="section-switch" data-supply="'+game.free+'" aria-label="商店柜台">'+Object.entries(shopLabels).filter(([id])=>id!=='supply'||game.free).map(([id,name])=>
       '<button type="button" data-action="shopTab" data-value="'+id+'" aria-pressed="'+(tab===id)+'">'+name+'</button>').join('')+'</div>';
   if(tab==='supply'&&game.free)return top+supplyPanel(game,ui,true);
-  if(tab==='buy')return top+F.cropEntries.map(([id,crop])=>{
+  if(tab==='buy')return top+(poultry.coopBuilt(game)?row('基础禽粮','库存 '+game.chickens.feed+' 份 · '+poultry.feedPrice+' 金币 / 份',
+    action('买禽粮','buyChickenFeed',{disabled:!atDoor||game.coins<poultry.feedPrice})): '')+F.cropEntries.map(([id,crop])=>{
     const reason=F.cropAccess(game,id);
     const count=Math.min(99,Math.floor(game.coins/crop.cost));
     return row(crop.name+'种子','有 '+game.farm.seeds[id]+' 包 · '+crop.cost+' 金币 / 包'+(reason?' · '+reason:''))+
@@ -87,7 +123,10 @@ export function shopPanel(game,tab,ui,indoors=false,greeting=''){
       const amount=F.cropStock(game,id);
       return amount?row(crop.name,'库存 '+amount+' 份 · '+crop.price+' 金币 / 份')+tradeForm('sell',id,amount,crop.price,!atDoor):'';
     }).join('');
-    return top+(offer?row('商店收购单',F.crops[offer.id].name+' '+offer.count+' 份 · 共 '+(offer.count*offer.price)+' 金币 · '+orderDeadline(offer),
+    const eggs=game.chickens;
+    const sellable=eggs.eggs>(eggs.orderDone?0:poultry.eggOrderCount);
+    return top+chickenOrderRow(game,ui,true)+(poultry.coopBuilt(game)?row('出售剩余鸡蛋','库存 '+eggs.eggs+' 枚 · '+poultry.eggPrice+' 金币 / 枚',
+      action('卖 1 枚','sellChickenEgg',{disabled:!atDoor||!sellable})): '')+(offer?row('商店收购单',F.crops[offer.id].name+' '+offer.count+' 份 · 共 '+(offer.count*offer.price)+' 金币 · '+orderDeadline(offer),
       action(offer.done?'已交付':'交付','cropOrder',{value:offer.id,disabled:!atDoor||offer.done||F.cropStock(game,offer.id)<offer.count})): '')+
       (inventory||'<p>谷仓还没有可出售的作物。</p>');
   }
