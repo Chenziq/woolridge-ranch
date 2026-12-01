@@ -3,15 +3,24 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <meta name="theme-color" content="#f7f3e6">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#f3ecd9" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#181f31" media="(prefers-color-scheme: dark)">
   <meta name="description" content="在四季轮转的山谷里放牧、养羊、训练麦芽，把旧牧场一点点经营起来。">
   <title>牧场好手</title>
-  <link rel="stylesheet" href="./styles.css">
+  <link rel="stylesheet" href="./styles.css?v=0.5.16">
 </head>
 <body>
   <header class="header">
     <div class="brand">
-      <span class="brand-mark" data-icon="sheep"></span>
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 28 28">
+          <path d="M8 19v3m6-3v3"/>
+          <path class="brand-fleece" d="M6 18.8a3.6 3.6 0 0 1-1.3-6.3 3.5 3.5 0 0 1 4-4.6 3.7 3.7 0 0 1 6.4-.9 3.4 3.4 0 0 1 5.1 2.8l-1.5 7.8c-2.4 2-8.7 2.3-12.7 1.2Z"/>
+          <path class="brand-fleece" d="M19 12c1-1.2 3-1.4 4-.2l1.7-1c.7 1.8.2 2.9-.8 3.4.4 2.4-.6 4.9-2.8 4.9-2.1 0-3.5-1.6-3.4-4.4-1.5-.1-2.1-1.2-1.8-2.3Z"/>
+          <path d="M20.9 15h.1"/>
+        </svg>
+      </span>
       <div><h1>牧场好手</h1><span class="subtitle">溪谷牧场</span></div>
     </div>
     <div class="header-tools">
@@ -189,6 +198,6 @@
     <p>读取最新存档后即可继续经营。</p>
     <button id="reload-save" class="primary" type="button">读取最新进度</button>
   </dialog>
-  <script type="module" src="./main.mjs"></script>
+  <script type="module" src="./main.mjs?v=0.5.16"></script>
 </body>
 </html>
