@@ -74,7 +74,7 @@ let shopTopic=null,shopHotspot=null,dogMenuAnchor=null;
 const diaryChapters=['放牧日程','订单','磨坊与谷仓','牧场纪事','雇工排班','四季供货'];
 const supplyPage=diaryChapters.length-1;
 const diaryLength=()=>game.free?diaryChapters.length:game.rank>=7?5:4;
-const releaseVersion='0.5.16';
+const releaseVersion='0.5.17';
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
 const openingScenes=[
   {title:'沿溪而来',story:'你沿着溪流走进山谷，来接手一座空置的老牧场。',
@@ -758,6 +758,8 @@ function renderPanel(){
     stack(action('重看开场','replayOpening'))+
     '<section class="settings-about" aria-label="开发者信息"><h3>开发者信息</h3><dl><div><dt>开发协作</dt><dd>Codex</dd></div><div><dt>3D 引擎</dt><dd>Three.js</dd></div><div><dt>当前版本</dt><dd><strong>v'+releaseVersion+'</strong></dd></div></dl></section>'+
     '<details class="settings-section" open><summary>更新日志</summary><strong class="release-version">v'+releaseVersion+'</strong><ul>'+
+    '<li>手机窄屏的场景标签自动错开，草场和水槽优先显示，更容易点选。</li></ul>'+
+    '<strong class="release-version">v0.5.16</strong><ul>'+
     '<li>新版卡通牧场界面随设备切换浅色和深色。改进任务卡、工具栏、小地图和日记本的显示。</li></ul>'+
     '<strong class="release-version">v0.5.15</strong><ul>'+
     '<li>小地图新增镜头视野框，随拖动、旋转和缩放更新。</li></ul>'+
@@ -813,6 +815,11 @@ function renderPanel(){
   positionDogMenu();
 }
 const mapTags=[];
+const compactMapTags=matchMedia('(max-width:570px)');
+const mapTagHud=[...$('playfield').querySelectorAll('.assignment,.right-top,.minimap,.view,.field-messages,.panel')];
+const mapTagOffsets=[0,-34,34,-54,54].flatMap(x=>[0,-25,25,-50,50,-75,75,-100,100].map(y=>[x,y]));
+mapTagOffsets.sort(([ax,ay],[bx,by])=>ax*ax+ay*ay-bx*bx-by*by);
+const grazingTagOffsets=mapTagOffsets.concat(mapTagOffsets.filter(([x,y])=>x||y).map(([x,y])=>[x*3,y*3]));
 function waterTag(point){return {kind:'water',place:{x:point.tankX,z:point.tankZ,height:1.42},
   label:()=>point.name,aria:()=>point.name+'，带羊饮水',
   visible:()=>gameApi.waterOpen(game,point),active:()=>game.waterStop===point.id,run:()=>runAction('water',point.id)};}
@@ -843,6 +850,9 @@ const initialMapTags=[
 function addMapTag(tag){
   const b=document.createElement('button');
   b.className='pasture-tag';b.dataset.kind=tag.kind;b.type='button';
+  const leader=document.createElementNS('http://www.w3.org/2000/svg','line');
+  leader.setAttribute('visibility','hidden');
+  $('pasture-leaders').appendChild(leader);
   if(tag.kind==='land'){b.innerHTML=icon('lock');b.setAttribute('aria-label',tag.aria());}
   let lastTouch=-Infinity;
   b.addEventListener('pointerup',e=>{
@@ -855,6 +865,7 @@ function addMapTag(tag){
   });
   $('pasture-labels').appendChild(b);
   tag.node=b;
+  tag.leader=leader;
   mapTags.push(tag);
 }
 initialMapTags.forEach(addMapTag);
@@ -1755,20 +1766,66 @@ worldSurface.addEventListener('pointerup',e=>{
   }
 });
 function updateMapTags(){
+  const compact=compactMapTags.matches;
+  const width=canvas.clientWidth,height=canvas.clientHeight;
+  const candidates=[];
+  const grazingTagCount={grass:0,water:0};
   for(const tag of mapTags){
     const {node,place}=tag;
     const pos=world?.toScreen(place.x,place.z,place.height??.24);
-    node.hidden=panel==='book'||observing||!tag.visible()||!pos||pos.x<55||pos.x>canvas.clientWidth-55||pos.y<60||pos.y>canvas.clientHeight-65;
-    if(node.hidden)continue;
-    Object.assign(node.style,{left:Math.round(pos.x)+'px',top:Math.round(pos.y)+'px'});
+    const edge=compact?0:55;
+    node.hidden=panel==='book'||panel==='counter'||observing||!tag.visible()||!pos||pos.x<edge||pos.x>width-edge||pos.y<(compact?0:60)||pos.y>height-(compact?0:65);
+    if(node.hidden){tag.leader.setAttribute('visibility','hidden');continue;}
     const label=tag.label();
     if(label!==null&&node.textContent!==label){
       node.textContent=label;
       node.setAttribute('aria-label',tag.aria());
     }
     if(tag.dry)node.dataset.dry=String(tag.dry());
-    const active=String(tag.active());
-    if(node.getAttribute('aria-current')!==active)node.setAttribute('aria-current',active);
+    const active=tag.active();
+    if(node.getAttribute('aria-current')!==String(active))node.setAttribute('aria-current',String(active));
+    const grazing=tag.kind==='grass'||tag.kind==='water';
+    const priority=active?0:grazing?1:tag.kind==='patrol'?2:3;
+    const order=grazing?grazingTagCount[tag.kind]++:0;
+    candidates.push({tag,pos,priority,order,grazing});
+  }
+  const occupied=[];
+  if(compact&&candidates.length){
+    const surface=canvas.getBoundingClientRect();
+    for(const element of mapTagHud){
+      const rect=element.getBoundingClientRect();
+      if(rect.width&&rect.height)occupied.push({x:rect.left-surface.left+rect.width/2,y:rect.top-surface.top+rect.height/2,hw:rect.width/2,hh:rect.height/2});
+    }
+    // Alternate grass and water, so neither type can fill all the available space first.
+    candidates.sort((a,b)=>a.priority-b.priority||a.order-b.order);
+  }
+  const dimensions=compact?candidates.map(({tag})=>[tag.node.offsetWidth/2,tag.node.offsetHeight/2]):[];
+  for(const [i,{tag,pos,grazing}] of candidates.entries()){
+    const {node,leader}=tag;
+    const [hw,hh]=dimensions[i]??[0,0];
+    let placement={x:Math.round(pos.x),y:Math.round(pos.y)};
+    if(compact){
+      placement=null;
+      const offsets=grazing?grazingTagOffsets:mapTagOffsets;
+      for(const [dx,dy] of offsets){
+        const x=Math.round(gameApi.clamp(pos.x+dx,hw+6,width-hw-6));
+        const y=Math.round(gameApi.clamp(pos.y+dy,hh+6,height-hh-6));
+        if(occupied.every(other=>Math.abs(x-other.x)>=hw+other.hw+5||Math.abs(y-other.y)>=hh+other.hh+5)){
+          placement={x,y,hw,hh};
+          occupied.push(placement);
+          break;
+        }
+      }
+    }
+    node.toggleAttribute('data-occluded',!placement);
+    const displaced=compact&&placement&&(Math.abs(pos.x-placement.x)>hw||Math.abs(pos.y-placement.y)>hh);
+    leader.setAttribute('visibility',displaced?'visible':'hidden');
+    if(!placement)continue;
+    Object.assign(node.style,{left:placement.x+'px',top:placement.y+'px'});
+    if(displaced){
+      leader.setAttribute('x1',Math.round(pos.x));leader.setAttribute('y1',Math.round(pos.y));
+      leader.setAttribute('x2',placement.x);leader.setAttribute('y2',placement.y);
+    }
   }
 }
 function updateMarker(){

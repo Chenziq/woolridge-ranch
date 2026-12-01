@@ -294,7 +294,13 @@ canvas{width:100%;height:100%;display:block;touch-action:none;cursor:crosshair}
 .pasture-tag[aria-current=true]{color:#fcf5de;background:#4a6640}
 .pasture-tag:hover:not(:disabled){filter:brightness(.94)}
 .pasture-tag:active:not(:disabled){transform:translate(-50%,-50%)}
-@media(max-width:570px){.pasture-tag{font-size:.66rem;min-height:27px}}
+.pasture-tag[data-occluded]{visibility:hidden}
+#pasture-leaders{position:absolute;inset:0;width:100%;height:100%;display:none;color:var(--paper);stroke-width:2;pointer-events:none}
+@media(max-width:570px){
+  #pasture-leaders{display:block}
+  .pasture-tag{width:max-content;min-width:44px;max-width:calc(100% - 12px);min-height:32px;font-size:.72rem;white-space:normal}
+  .pasture-tag:is([data-kind=grass],[data-kind=water]){min-height:44px;padding-inline:.62rem}
+}
 .diary-page:focus-visible{outline:2px solid var(--focus);outline-offset:-2px;border-radius:3px}
 
 .pasture-tag[data-kind=water]{background:#e4f3ee;color:#225654}
