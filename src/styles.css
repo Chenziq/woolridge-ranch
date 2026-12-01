@@ -290,28 +290,35 @@ canvas{width:100%;height:100%;display:block;touch-action:none;cursor:crosshair}
 .diary-page{touch-action:pan-y}
 
 .pasture-labels{position:absolute;pointer-events:none;inset:0}
-.pasture-tag{position:absolute;transform:translate(-50%,-50%);padding:.27rem .50rem;min-height:29px;font-size:.71rem;pointer-events:auto;touch-action:none;color:#30422c;background:#faf6e9ee;white-space:nowrap;border-radius:17px;box-shadow:0 2px 6px #28241131}
-.pasture-tag[aria-current=true]{color:#fcf5de;background:#4a6640}
-.pasture-tag:hover:not(:disabled){filter:brightness(.94)}
+.pasture-tag,.pasture-tag:hover:not(:disabled){background:transparent}
+.pasture-tag{
+  --mark-fill:var(--paper);--mark-ink:var(--ink);
+  position:absolute;display:grid;place-items:center;width:34px;height:34px;min-height:0;padding:0;
+  transform:translate(-50%,-50%);border-radius:50%;pointer-events:auto;touch-action:none;
+}
+.pasture-tag svg{
+  width:29px;height:29px;padding:6px;border:1px solid var(--rim);border-radius:50%;
+  background:var(--mark-fill);color:var(--mark-ink);box-shadow:0 2px 4px #17201945;
+  pointer-events:none;
+}
+.pasture-tag[data-kind=grass]{--mark-fill:var(--well)}
+.pasture-tag[data-kind=water]{--mark-fill:#e4f3ee;--mark-ink:var(--water)}
+.pasture-tag:is([data-kind=land],[data-kind=mushroom],[data-kind=field],[data-kind=shop],[data-kind=patrol]){
+  --mark-fill:var(--control);--mark-ink:var(--bark)
+}
+.pasture-tag[data-forage=low],.pasture-tag[data-forage=empty]{--mark-fill:var(--control);--mark-ink:var(--danger)}
+.pasture-tag[data-forage=empty] svg{border-style:dashed}
+.pasture-tag[aria-current=true]{--mark-fill:var(--accent);--mark-ink:var(--on-accent)}
+.pasture-tag[aria-current=true] svg{outline:1px solid var(--accent);outline-offset:2px}
+.pasture-tag:hover:not(:disabled) svg{filter:brightness(1.07)}
 .pasture-tag:active:not(:disabled){transform:translate(-50%,-50%)}
 .pasture-tag[data-occluded]{visibility:hidden}
-#pasture-leaders{position:absolute;inset:0;width:100%;height:100%;display:none;color:var(--paper);stroke-width:2;pointer-events:none}
-@media(max-width:570px){
-  #pasture-leaders{display:block}
-  .pasture-tag{width:max-content;min-width:44px;max-width:calc(100% - 12px);min-height:32px;font-size:.72rem;white-space:normal}
-  .pasture-tag:is([data-kind=grass],[data-kind=water]){min-height:44px;padding-inline:.62rem}
-}
+#pasture-leaders{position:absolute;inset:0;width:100%;height:100%;color:var(--accent);stroke-width:1.5;opacity:.65;pointer-events:none}
+@media(max-width:570px),(pointer:coarse){.pasture-tag{width:44px;height:44px}}
+@media(prefers-color-scheme:dark){.pasture-tag[data-kind=water]:not([aria-current=true]){--mark-fill:#26464d}}
 .diary-page:focus-visible{outline:2px solid var(--focus);outline-offset:-2px;border-radius:3px}
-
-.pasture-tag[data-kind=water]{background:#e4f3ee;color:#225654}
-.pasture-tag[data-kind=water][aria-current=true]{background:#397674;color:#fffdf0}
-.pasture-tag[data-kind=land]{background:#efe0bb;color:#675133}
-.pasture-tag[data-kind=mushroom]{background:#f5e3ce;color:#69472f}
-.pasture-tag[data-kind=mushroom][aria-current=true]{background:#864f34;color:#fff8ed}
 #atlas-view[aria-pressed=true]{background:var(--accent);color:var(--on-accent)}
 
-.pasture-tag[data-kind=land]{display:grid;place-items:center;width:36px;height:36px;padding:0}
-.pasture-tag[data-kind=land] svg{width:18px;height:18px}
 .minimap{position:absolute;z-index:2;top:3.86rem;right:1.15rem;width:188px;padding:.35rem;background:var(--paper);border:1px solid var(--rim);border-radius:12px;box-shadow:var(--shadow)}
 .minimap[data-collapsed=true]{width:max-content}
 .minimap-header{display:flex;align-items:center;gap:.23rem;margin-bottom:.25rem}
@@ -398,7 +405,6 @@ canvas{width:100%;height:100%;display:block;touch-action:none;cursor:crosshair}
 .weather-art{display:grid;place-items:center;width:47px;height:47px;border-radius:14px;background:var(--well);color:var(--honey);box-shadow:var(--tile-shadow)}
 .weather-art svg{width:25px;height:25px}
 .weather-tomorrow{color:var(--water);padding-right:.4rem}
-.pasture-tag[data-dry=true]{background:#f4e6c7;color:#725835}
 .pasture-labels{z-index:1}
 .assignment,.right-top,.view{z-index:2}
 
@@ -451,8 +457,6 @@ canvas{width:100%;height:100%;display:block;touch-action:none;cursor:crosshair}
 #save-conflict::backdrop{background:#2e301b85}
 .row-buttons{display:flex;flex-direction:column;gap:.28rem;align-items:stretch}
 .row-buttons button{white-space:nowrap}
-.pasture-tag[data-kind=field],.pasture-tag[data-kind=shop]{background:#f4e5cf;color:#68492f}
-.pasture-tag[data-kind=field][aria-current=true],.pasture-tag[data-kind=shop][aria-current=true]{background:#815637;color:#fff7e6}
 .map-destination[data-kind=shop],.map-destination[data-kind=field]{--destination-fill:#855b3d;width:33px}
 #world-map-layer{min-height:34px;max-width:47%;font-size:.81rem}
 #world-map-select{max-width:53%;flex:1}
@@ -550,8 +554,6 @@ body[data-scene] .playfield>:not(#world):not(#fallback){visibility:hidden}
 .wolf-defenses strong{font-size:.79rem}
 .wolf-defenses button{min-height:42px;padding:.38rem .22rem;font-size:.77rem}
 .field-warning.patrol-reminder{--button-fill:#e9dbc6;--button-hover:#dbc7ab;background:#f6ebd8;color:#62482d;border-color:#bda47e}
-.pasture-tag[data-kind=patrol]{background:#f5e9d1;color:#62482d}
-.pasture-tag[data-kind=patrol][aria-current=true]{background:#7a5b38;color:#fff7e2}
 
 .date[data-phase=night] svg{color:var(--clock-night)}
 .date[data-phase=dusk] svg{color:var(--honey)}
@@ -564,16 +566,6 @@ body[data-scene] .playfield>:not(#world):not(#fallback){visibility:hidden}
 .night-watch-count{font-variant-numeric:tabular-nums}
 
 @media(prefers-color-scheme:dark){
-  .pasture-tag{color:var(--ink);background:var(--paper);box-shadow:var(--tile-shadow)}
-  .pasture-tag[aria-current=true]{color:var(--on-accent);background:var(--accent)}
-  .pasture-tag[data-kind=water]{color:var(--water);background:#26464d}
-  .pasture-tag[data-kind=water][aria-current=true]{color:#193734;background:#9bded3}
-  .pasture-tag:is([data-dry=true],[data-kind=land],[data-kind=mushroom],[data-kind=shop],[data-kind=field],[data-kind=patrol]){
-    color:var(--bark);background:#4a3d3b
-  }
-  .pasture-tag:is([data-dry=true],[data-kind=mushroom],[data-kind=shop],[data-kind=field],[data-kind=patrol])[aria-current=true]{
-    color:#38291d;background:#e5b887
-  }
   .field-warning:not(.night-reminder){
     --button-fill:#694a2b;--button-hover:#7c5935;
     color:#ffdf9e;background:#483728;border-color:#ad8853
