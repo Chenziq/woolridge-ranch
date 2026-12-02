@@ -10,15 +10,20 @@ export const coopBuilt=game=>Boolean(game.chickens?.built);
 export function initializeChickens(game){
   game.chickens??={built:false,deposit:0,feed:0,eggs:0,nest:0,careDays:0,bedding:0,fed:false,watered:false,door:false,orderDone:false};
 }
-export function buildCoop(game,installment=false){
-  const flock=game.chickens;
-  if(!coopUnlocked(game)||flock.built)return false;
-  const outstanding=coop.cost-flock.deposit;
-  const price=installment&&!flock.deposit?coop.cost/2:outstanding;
+export function payPoultryConstruction(game,flock,cost,installment){
+  if(flock.built)return false;
+  const outstanding=cost-flock.deposit;
+  const price=installment&&!flock.deposit?cost/2:outstanding;
   if(game.coins<price)return false;
   game.coins-=price;
-  if(price<outstanding){flock.deposit+=price;return true;}
-  Object.assign(flock,{built:true,deposit:0,feed:3});
+  flock.deposit+=price;
+  if(flock.deposit===cost)Object.assign(flock,{built:true,deposit:0});
+  return true;
+}
+export function buildCoop(game,installment=false){
+  const flock=game.chickens;
+  if(!coopUnlocked(game)||!payPoultryConstruction(game,flock,coop.cost,installment))return false;
+  if(flock.built)flock.feed=3;
   return true;
 }
 export const canLetOut=game=>ranchMinute(game)>=8*60&&ranchMinute(game)<duskStart&&['sun','cloud'].includes(currentWeather(game));

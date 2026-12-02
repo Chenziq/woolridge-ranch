@@ -1,4 +1,5 @@
-import {coop,coopBuilt,finishChickenDay,initializeChickens} from './chickens.mjs';
+import {duckYard,duckYardBuilt,finishDuckDay,initializeDucks} from './ducks.mjs';
+import {coop,coopBuilt,finishChickenDay,initializeChickens} from './chickens.mjs?v=0.6.1';
 import {profile,ready} from './campaign.mjs';
 import {markGrazing,pastureDistance,pastureGridSize,recoverGrazing} from './pasture-growth.mjs';
 import {advanceWildGrowth,biteWildGrass,createWildGrassLayout,finishWildGrassDay} from './wild-grass.mjs';
@@ -137,7 +138,7 @@ export const river=z=>-10.1+Math.sin((z+4)*.19)*2.05+Math.sin(z*.35)*.6;
 export const projectDone=(game,id)=>game.projects[id]===2;
 export const inside=insidePen;
 const sites=[...Object.values(facilities),shop];
-const reservedGround=[...sites,...farmPlots,coop];
+const reservedGround=[...sites,...farmPlots,coop,duckYard];
 const occupies=(place,x,z,extra=0)=>Math.abs(place.x-x)<place.halfX+extra&&Math.abs(place.z-z)<place.halfZ+extra;
 const inWalkableBounds=(x,z)=>((x-mapBounds.center)/(mapBounds.halfWidth-1.2))**8+((z-mapBounds.centerZ)/(mapBounds.halfDepth-1))**8<=1;
 export function track(x,z){
@@ -222,6 +223,7 @@ export function newGame(){
     task:task(),seconds:0,clockMinutes:dayStart,reward:false,fed:false,order:false,event:null,lastEvent:-5,plot:0,forage:[84,88,78,90,95,94,91,96],pastureWear:[],soilDryness:0,herdPlot:null,waterStop:null,land:{},
     nightWatch:null,wildGrowth:0,wildGrassWear:{},builtTroughs:[],whistleAt:-10,mute:false,musicEnabled:true,effectsEnabled:true,ambienceEnabled:true,audioVolumes:{...defaultVolumes},nextId:4,free:false,firstPair:false,runningIn:false,grain:0,meal:0,hay:0,mushrooms:0,mushroomPatches:{},rainForMushrooms:false,diary:[]};
   initializeChickens(game);
+  initializeDucks(game);
   initializeFarm(game);
   initializeEnclosure(game);
   return game;
@@ -256,6 +258,7 @@ export function upgradeSave(game){
   game.dogOwned??=game.rank>=kennel.rank||game.dog>0;
   game.pup.bond??=14;
   initializeChickens(game);
+  initializeDucks(game);
   initializeFarm(game);
   initializeEnclosure(game);
   giveStarterSeed(game);
@@ -903,6 +906,8 @@ export function evening(game,{automatic=false}={}){
   advanceFields(game);
   const eggs=finishChickenDay(game);
   if(eggs)recordDiary(game,'松林鸡舍产出 '+eggs+' 枚鸡蛋，清晨可以去捡');
+  const duckEggs=finishDuckDay(game);
+  if(duckEggs)recordDiary(game,'溪边鸭栏产出 '+duckEggs+' 枚鸭蛋，清晨可以去捡');
   const wetWeather=[game.weather,overnightWeather(game)];
   const loss=wetWeather.includes('snow')?(game.pen===2?2:10):wetWeather.includes('rain')?(game.pen?4:8):0;
   const {growth:grow,fallow,recovery:depletedRecovery,nextDryness}=pastureClimate(game);
@@ -996,6 +1001,7 @@ function blocked(old,x,z,game){
     !landOpen(game,regionAt(x,z)) || inRiver(x,z,projectDone(game,'bridge'),landOpen(game,'pines')))return true;
   if(sites.some(place=>occupies(place,x,z)))return true;
   if(coopBuilt(game)&&occupies(coop,x,z)&&!occupies(coop,old.x,old.z))return true;
+  if(duckYardBuilt(game)&&occupies(duckYard,x,z)&&!occupies(duckYard,old.x,old.z))return true;
   if (inside(old.x,old.z,game)===inside(x,z,game))return false;
   return !openPenGates(game).some(gate=>Math.abs(x-gate.x)<gate.opening&&Math.abs(z-gate.z)<.6);
 }
@@ -1063,8 +1069,8 @@ function crossesBox(a,b,box){
   return true;
 }
 const boxCorners=box=>[box.left-.7,box.right+.7].flatMap(x=>[box.front+.7,box.back-.7].map(z=>({x,z})));
-const structureBoxes=sites.map(s=>({left:s.x-s.halfX,right:s.x+s.halfX,back:s.z-s.halfZ,front:s.z+s.halfZ}));
-const coopBox={left:coop.x-coop.halfX,right:coop.x+coop.halfX,back:coop.z-coop.halfZ,front:coop.z+coop.halfZ};
+const siteBox=({x,z,halfX,halfZ})=>({left:x-halfX,right:x+halfX,back:z-halfZ,front:z+halfZ});
+const structureBoxes=sites.map(siteBox),coopBox=siteBox(coop),duckBox=siteBox(duckYard);
 function aroundBox(actor,target,box){
   if(!crossesBox(actor,target,box))return target;
   const corners=boxCorners(box);
@@ -1134,7 +1140,8 @@ function routePastPen(actor,target,game){
 function route(actor,target,game){
   let waypoint=routePastPen(actor,target,game);
   for(const box of structureBoxes)waypoint=aroundBox(actor,waypoint,box);
-  return coopBuilt(game)?aroundBox(actor,waypoint,coopBox):waypoint;
+  if(coopBuilt(game))waypoint=aroundBox(actor,waypoint,coopBox);
+  return duckYardBuilt(game)?aroundBox(actor,waypoint,duckBox):waypoint;
 }
 function workerNavigation(game,pace){
   return {

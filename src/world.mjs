@@ -1,11 +1,12 @@
-import {coop,coopBuilt,coopUnlocked,chickensOutside,henCount} from './chickens.mjs';
+import {duckYard,duckYardBuilt,duckYardUnlocked,ducksOutside,duckCount,pondMinWater,pondMaxDirt} from './ducks.mjs';
+import {coop,coopBuilt,coopUnlocked,chickensOutside,henCount} from './chickens.mjs?v=0.6.1';
 import * as T from './vendor/three.module.js';
 import {createSheep,poseSheep} from './sheep-model.mjs';
 import {createSheepdog,createShepherd,poseSheepdog,poseShepherd} from './ranch-characters.mjs';
 import {createWeatherView,weatherLook} from './weather-view.mjs';
 import {createPastureVisuals,createWildGrassVisuals} from './pasture-visuals.mjs';
 import {pastureDistance} from './pasture-growth.mjs';
-import {river,seasons,weather,mapBounds,facilities,kennel,grazingPlots,waterPoints,ranchWaterPoints,findWaterPoint,waterOpen,lands,landOpen,regionAt,landLimits,track,meadowGround,terrainPoint as chart,mushroomPlots,mushroomsRipe,watchLampOn,dogWatching} from './game.mjs?v=0.6.0';
+import {river,seasons,weather,mapBounds,facilities,kennel,grazingPlots,waterPoints,ranchWaterPoints,findWaterPoint,waterOpen,lands,landOpen,regionAt,landLimits,track,meadowGround,terrainPoint as chart,mushroomPlots,mushroomsRipe,watchLampOn,dogWatching} from './game.mjs?v=0.6.1';
 import {crops,farmPlots,shop,isRipe,fieldMoisture} from './farming.mjs';
 import {enclosureLayouts,mainGate,sideGate} from './enclosure.mjs';
 import {workersPresent} from './workers.mjs';
@@ -321,6 +322,76 @@ function buildChickenCoop(parent){
       bird.rotation.y=outside?Math.atan2(-Math.sin(angle)*.73,Math.cos(angle)*1.13):Math.PI+i*.55;
       head.rotation.x=(outside?1:.55)*Math.pow(Math.max(0,Math.sin(time*2.6+i*1.7)),6)*.84;
       feet.forEach((foot,n)=>foot.rotation.x=step*(n?1:-1)*.42);
+    });
+  };
+}
+
+function buildDuckYardView(parent){
+  const yard=new T.Group(),house=new T.Group(),sign=new T.Group();
+  parent.add(yard);yard.add(house,sign);
+  const {x,z,halfX,halfZ,door}=duckYard;
+  const turquoise=mat('#578987'),pondBlue=mat('#77b8b1',{roughness:.29}),pondMuddy=mat('#8b8a60');
+  const duckWhite=mat('#fff0d8'),duckTan=mat('#dfba81'),bill=mat('#e6a654');
+  const signY=height(door.x,door.z),pondX=x+.95,pondZ=z+.62,pondY=height(pondX,pondZ);
+  box(sign,darkWood,door.x,signY+.46,door.z,.14,.92,.14);
+  box(sign,turquoise,door.x,signY+.88,door.z,.88,.49,.12);
+  puff(sign,duckWhite,door.x,signY+.88,door.z+.075,.19,.11,.034);
+
+  const shelterX=x-1.55,shelterZ=z-1.18,shelterY=height(shelterX,shelterZ);
+  box(house,wood,shelterX,shelterY+.52,shelterZ,1.94,1.04,1.56);
+  box(house,darkWood,shelterX+.12,shelterY+.37,shelterZ+.81,.83,.74,.09);
+  box(house,trim,shelterX+.12,shelterY+.11,shelterZ+1.03,.92,.13,.44);
+  box(house,turquoise,shelterX,shelterY+1.14,shelterZ,2.15,.16,1.84).rotation.x=.14;
+  for(const side of [-1,1]){
+    fence(house,[x+side*halfX,z-halfZ],[x+side*halfX,z+halfZ]);
+    fence(house,[x+side*halfX,z+halfZ],[x+side*1.05,z+halfZ]);
+  }
+  fence(house,[x-halfX,z-halfZ],[x+halfX,z-halfZ]);
+  shape(house,cyl,stone,[pondX,pondY+.10,pondZ],[1.83,.33,1.32]);
+  const water=shape(house,cyl,pondBlue,[pondX,pondY+.29,pondZ],[1.63,.055,1.13]);
+  water.castShadow=false;
+  for(let i=0;i<9;i++){
+    const angle=i/9*TAU,px=pondX+Math.cos(angle)*1.73,pz=pondZ+Math.sin(angle)*1.22;
+    puff(house,stone,px,pondY+.27,pz,.27,.15,.22);
+  }
+  box(house,rail,x-1.45,shelterY+.15,z+.36,.64,.17,.55);
+  const eggs=Array.from({length:4},(_,i)=>puff(house,duckWhite,x-1.66+i*.14,shelterY+.29,z+.36,.068,.082,.061));
+  const birds=Array.from({length:duckCount},(_,i)=>{
+    const bird=new T.Group(),head=new T.Group();
+    house.add(bird);bird.add(head);
+    const coat=i?duckTan:duckWhite;
+    puff(bird,coat,0,.25,0,.28,.24,.39);
+    puff(bird,coat,0,.39,-.29,.14,.13,.21);
+    for(const side of [-1,1])puff(bird,coat,side*.21,.32,-.065,.091,.14,.27);
+    head.position.set(0,.38,.21);
+    puff(head,coat,0,.10,.015,.15,.20,.15);
+    puff(head,bill,0,.038,.207,.105,.042,.141);
+    for(const side of [-1,1])puff(head,nose,side*.137,.15,.059,.024,.027,.026);
+    const feet=[-.1,.1].map(side=>puff(bird,bill,side,.055,.087,.076,.035,.12));
+    return {bird,head,feet};
+  });
+  return (game,time)=>{
+    yard.visible=duckYardUnlocked(game);
+    house.visible=duckYardBuilt(game);
+    if(!house.visible)return;
+    const flock=game.ducks;
+    eggs.forEach((egg,i)=>egg.visible=i<flock.nest);
+    water.visible=flock.water>0;
+    water.material=flock.dirt>pondMaxDirt?pondMuddy:pondBlue;
+    water.scale.set(1.04+flock.water*.0059,.055,.72+flock.water*.0041);
+    water.position.y=pondY+.20+flock.water*.0009;
+    const outside=ducksOutside(game),swimming=outside&&flock.water>=pondMinWater;
+    birds.forEach(({bird,head,feet},i)=>{
+      const angle=time*.72-i*1.3;
+      const step=Math.sin(time*9-i*1.7);
+      const px=swimming?pondX+Math.cos(angle)*.87:x-1.58+i*.83+(outside?Math.cos(angle)*.42:0);
+      const pz=swimming?pondZ+Math.sin(angle)*.59:z-.37+(outside?Math.sin(angle)*.58:0);
+      const y=swimming?water.position.y+.025:height(px,pz)+(outside?Math.abs(step)*.025:0);
+      bird.position.set(px,y,pz);
+      bird.rotation.y=outside?Math.atan2(-Math.sin(angle)*.87,Math.cos(angle)*.59):i*.44;
+      bird.rotation.z=outside?step*(swimming?.025:.09):0;
+      head.rotation.x=Math.pow(Math.max(0,Math.sin(time*2.6+i*1.4)),6)*(swimming?.75:.33);
+      feet.forEach((foot,n)=>{foot.visible=!swimming;foot.rotation.x=outside?step*(n?1:-1)*.47:0;});
     });
   };
 }
@@ -749,6 +820,7 @@ export function createWorld(canvas){
   const sails=millModel(base);barnModel(base);
   buildShop(base);
   const drawChickenCoop=buildChickenCoop(base);
+  const drawDuckYard=buildDuckYardView(base);
   const drawFields=fieldModels(base);
   const fields=grainBeds(base);
   for(let i=0;i<34;i++){
@@ -953,6 +1025,7 @@ export function createWorld(canvas){
     fields.visible=!!game.built.barn&&!game.farm.firstHarvest&&game.season!==3;
     drawFields.forEach(drawField=>drawField(game));
     drawChickenCoop(game,t);
+    drawDuckYard(game,t);
     pens.forEach((group,stage)=>{group.visible=game.enclosure.stage===stage;});
     previews.forEach((line,stage)=>{line.visible=stage>game.enclosure.stage&&stage===(previewStage||game.enclosure.pending);});
     closedSide.visible=game.enclosure.stage>=2&&!game.enclosure.secondOpen;
@@ -1096,6 +1169,10 @@ export function createWorld(canvas){
       if(coopUnlocked(game)){
         const hatch=toScreen(coop.door.x,coop.door.z,.95);
         if(Math.hypot(px-hatch.x,py-hatch.y)<Math.max(16,zoom*11))return {coop:true,...coop.door};
+      }
+      if(duckYardUnlocked(game)){
+        const hatch=toScreen(duckYard.door.x,duckYard.door.z,.95);
+        if(Math.hypot(px-hatch.x,py-hatch.y)<Math.max(16,zoom*11))return {ducks:true,...duckYard.door};
       }
       const feature=Object.entries(facilities).find(([,f])=>{
         const p=toScreen(f.x,f.z,2.9);

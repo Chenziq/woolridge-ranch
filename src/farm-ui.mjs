@@ -1,4 +1,5 @@
-import * as poultry from './chickens.mjs';
+import * as ducks from './ducks.mjs';
+import * as poultry from './chickens.mjs?v=0.6.1';
 import * as F from './farming.mjs';
 import * as W from './workers.mjs';
 import * as E from './enclosure.mjs';
@@ -99,6 +100,48 @@ export function chickenPanel(game,ui,{remote=false}={}){
     chickenOrderRow(game,ui);
 }
 
+export function duckOrderRow(game,{row,action},indoors=false){
+  if(!ducks.duckYardBuilt(game))return '';
+  const flock=game.ducks;
+  return row('第一篮鸭蛋',flock.orderDone?'已交付 · 收到 '+ducks.duckOrderReward+' 金币':
+    '库存 '+flock.eggs+' / '+ducks.duckOrderCount+' 枚 · '+ducks.duckOrderReward+' 金币 · 无截止日',
+    flock.orderDone?'':action(indoors?'交付鸭蛋':'前往商店',indoors?'duckOrder':'duckTrip',{
+      disabled:indoors&&!F.nearShop(game)||!ducks.duckOrderReady(game),primary:true}));
+}
+
+export function duckPanel(game,ui,{remote=false}={}){
+  const {row,action,stack}=ui;
+  if(!ducks.duckYardUnlocked(game))return '<p>到阿棠柜台交付第一篮鸡蛋后，才可建造溪边鸭栏。</p>';
+  const flock=game.ducks;
+  if(!flock.built){
+    const balance=ducks.duckYard.cost-flock.deposit;
+    return '<p>南桥东侧的溪边可建鸭栏和浅水池。完工后领两只母鸭和三份禽粮。</p>'+
+      row('溪边鸭栏','4 个鸭位 · '+(flock.deposit?'已付 '+flock.deposit+' · 尾款 ':'造价 ')+balance+' 金币',
+        action(flock.deposit?'付尾款建成':'建造鸭栏','buildDuckYard',{disabled:game.coins<balance,primary:true}))+
+      stack(...(flock.deposit?[]:[action('先付 120 金币订金','buildDuckYard',{value:'deposit',disabled:game.coins<120})]),
+        action('前往鸭栏工地','walkDuckYard'));
+  }
+  const accessible=!remote&&ducks.nearDuckYard(game);
+  const state=ducks.ducksOutside(game)?'在围场活动':'在棚内休息';
+  const dirty=flock.dirt>ducks.pondMaxDirt;
+  const feed=game.chickens.feed;
+  return '<p>2 / '+ducks.duckCapacity+' 个鸭位 · 两只母鸭'+state+'。禽粮充足、水位至少 '+ducks.pondMinWater+'% 且池水干净，日结才记作合格照料。</p>'+
+    (accessible?'':stack(action('前往溪边鸭栏','walkDuckYard',{primary:true})))+
+    row('禽粮','共用库存 '+feed+' 份 · '+(flock.fed?'今天已喂':'今天未喂'),
+      action(flock.fed?'已喂食':'喂禽粮','duckCare',{value:'feed',disabled:!accessible||flock.fed||!feed}))+
+    (!feed?stack(action('去阿棠处买禽粮','poultryFeedTrip')):'')+
+    row('浅水池水位',flock.water+'% · '+(flock.water<ducks.pondMinWater?'水量不足':'水量充足')+'。夏季晴天消耗更快。',
+      action('给浅水池添水','duckCare',{value:'water',disabled:!accessible||flock.water===100}))+
+    row('浅水池清洁',dirty?'泥叶积得太多，清理后才会产蛋':flock.dirt?'有少许泥叶，可以提前清理':'池水干净',
+      action('清理浅水池','duckCare',{value:'clean',disabled:!accessible||!flock.dirt}))+
+    row('鸭栏',poultry.canLetOut(game)?'可放到围场和浅池活动':'天色或天气不适合出栏',
+      action(flock.door?'清点回栏':'打开鸭栏','duckCare',{value:'door',disabled:!accessible||!flock.door&&!poultry.canLetOut(game)}))+
+    row('鸭窝','待捡 '+flock.nest+' 枚 · 已入库 '+flock.eggs+' 枚',
+      action('捡鸭蛋','duckCare',{value:'collect',disabled:!accessible||!flock.nest,primary:!!flock.nest}))+
+    row('合格照料日',flock.careDays+' 天 · 每累计 2 个合格日，两只母鸭共产 2 枚蛋')+
+    duckOrderRow(game,ui);
+}
+
 export function shopPanel(game,tab,ui,indoors=false,greeting=''){
   const {row,action,stack}=ui;
   if(game.rank<6)return '<p>溪谷商店在牧场 6 级开放。</p>';
@@ -125,7 +168,11 @@ export function shopPanel(game,tab,ui,indoors=false,greeting=''){
     }).join('');
     const eggs=game.chickens;
     const sellable=eggs.eggs>(eggs.orderDone?0:poultry.eggOrderCount);
-    return top+chickenOrderRow(game,ui,true)+(poultry.coopBuilt(game)?row('出售剩余鸡蛋','库存 '+eggs.eggs+' 枚 · '+poultry.eggPrice+' 金币 / 枚',
+    const duckEggs=game.ducks?.eggs??0;
+    const sellableDuck=duckEggs>(game.ducks?.orderDone?0:ducks.duckOrderCount);
+    return top+duckOrderRow(game,ui,true)+chickenOrderRow(game,ui,true)+(ducks.duckYardBuilt(game)?row('出售剩余鸭蛋',
+      '库存 '+duckEggs+' 枚 · '+ducks.duckEggPrice+' 金币 / 枚',
+      action('卖 1 枚鸭蛋','sellDuckEgg',{disabled:!atDoor||!sellableDuck})): '')+(poultry.coopBuilt(game)?row('出售剩余鸡蛋','库存 '+eggs.eggs+' 枚 · '+poultry.eggPrice+' 金币 / 枚',
       action('卖 1 枚','sellChickenEgg',{disabled:!atDoor||!sellable})): '')+(offer?row('商店收购单',F.crops[offer.id].name+' '+offer.count+' 份 · 共 '+(offer.count*offer.price)+' 金币 · '+orderDeadline(offer),
       action(offer.done?'已交付':'交付','cropOrder',{value:offer.id,disabled:!atDoor||offer.done||F.cropStock(game,offer.id)<offer.count})): '')+
       (inventory||'<p>谷仓还没有可出售的作物。</p>');
