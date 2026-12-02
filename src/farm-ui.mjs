@@ -1,5 +1,6 @@
-import * as ducks from './ducks.mjs';
-import * as poultry from './chickens.mjs?v=0.6.1';
+import * as geese from './geese.mjs';
+import * as ducks from './ducks.mjs?v=0.6.2';
+import * as poultry from './chickens.mjs?v=0.6.2';
 import * as F from './farming.mjs';
 import * as W from './workers.mjs';
 import * as E from './enclosure.mjs';
@@ -142,6 +143,52 @@ export function duckPanel(game,ui,{remote=false}={}){
     duckOrderRow(game,ui);
 }
 
+export function gooseOrderRow(game,{row,action},indoors=false){
+  if(!geese.gooseYardBuilt(game))return '';
+  const flock=game.geese;
+  const checks=flock.roundups<2?' · 黄昏清点 '+flock.roundups+' / 2 次':'';
+  return row('第一篮鹅蛋',flock.orderDone?'已交付 · 收到 '+geese.gooseOrderReward+' 金币':
+    '库存 '+flock.eggs+' / '+geese.gooseOrderCount+' 枚 · '+geese.gooseOrderReward+' 金币 · 无截止日'+checks,
+    flock.orderDone?'':action(indoors?'交付鹅蛋':'前往商店',indoors?'gooseOrder':'gooseTrip',{
+      disabled:indoors&&!F.nearShop(game)||!geese.gooseOrderReady(game),primary:true}));
+}
+export function goosePanel(game,ui,{remote=false}={}){
+  const {row,action,stack}=ui;
+  if(!geese.gooseYardUnlocked(game))return '<p>到阿棠柜台交付第一篮鸭蛋后，才可建造林缘鹅苑。</p>';
+  const flock=game.geese;
+  if(!flock.built){
+    const balance=geese.gooseYard.cost-flock.deposit;
+    return '<p>在鸡舍南边沿松林小路走，可建带宽栏门的鹅苑。完工后领两只母鹅和三份禽粮。</p>'+
+      row('林缘鹅苑','4 个鹅位 · '+(flock.deposit?'已付 '+flock.deposit+' · 尾款 ':'造价 ')+balance+' 金币',
+        action(flock.deposit?'付尾款建成':'建造鹅苑','buildGooseYard',{disabled:game.coins<balance,primary:true}))+
+      stack(...(flock.deposit?[]:[action('先付 155 金币订金','buildGooseYard',{value:'deposit',disabled:game.coins<155})]),
+        action('前往鹅苑工地','walkGooseYard'));
+  }
+  const accessible=!remote&&geese.nearGooseYard(game);
+  const alert=geese.gooseAlert(game);
+  const due=geese.geeseDue(game);
+  const checked=flock.countedDay===game.day;
+  const feed=game.chickens.feed;
+  return '<p>2 / '+geese.gooseCapacity+' 个鹅位 · '+(flock.door?'母鹅在围场活动':'母鹅在栏内休息')+'。</p>'+
+    (accessible?'':stack(action('前往林缘鹅苑','walkGooseYard',{primary:true})))+
+    (alert?'<div class="event"><strong>鹅鸣提醒 · 林边有动静</strong><p>先关好栏门，再点灯查看围栏。</p>'+
+      stack(action(alert.lit?'灯已点亮':'点亮鹅苑的灯','gooseCare',{value:'light',disabled:!accessible||alert.lit}),
+        action('查看围栏','gooseCare',{value:'inspect',disabled:!accessible||!alert.lit||flock.door,primary:true}))+'</div>':'')+
+    row('黄昏清点',checked?'今天已清点，2 / 2 只在栏内':due?'现在可以把两只母鹅清点回栏':'17:20 后开放 · 已完成 '+flock.roundups+' 次',
+      action(checked?'今天已清点':'清点回栏','gooseCare',{value:'roundup',disabled:!accessible||!due,primary:due}))+
+    row('栏门',flock.door?'已打开':'已关闭',action(flock.door?'关门回栏':'打开宽栏门','gooseCare',
+      {value:flock.door?'close':'door',disabled:!accessible||!flock.door&&(!poultry.canLetOut(game)||Boolean(alert))}))+
+    row('禽粮','共用库存 '+feed+' 份 · '+(flock.fed?'今天已喂':'今天未喂'),
+      action(flock.fed?'已喂食':'喂禽粮','gooseCare',{value:'feed',disabled:!accessible||flock.fed||!feed}))+
+    (!feed?stack(action('去阿棠处买禽粮','poultryFeedTrip')):'')+
+    row('饮水',flock.watered?'已添满饮水':'今天还没添水',
+      action('给鹅苑添水','gooseCare',{value:'water',disabled:!accessible||flock.watered}))+
+    row('鹅窝','待捡 '+flock.nest+' 枚 · 已入库 '+flock.eggs+' 枚',
+      action('捡鹅蛋','gooseCare',{value:'collect',disabled:!accessible||!flock.nest,primary:!!flock.nest}))+
+    row('合格照料日',flock.careDays+' 天 · 喂食和添水齐备，每累计 3 天共产 2 枚鹅蛋')+
+    gooseOrderRow(game,ui);
+}
+
 export function shopPanel(game,tab,ui,indoors=false,greeting=''){
   const {row,action,stack}=ui;
   if(game.rank<6)return '<p>溪谷商店在牧场 6 级开放。</p>';
@@ -170,7 +217,11 @@ export function shopPanel(game,tab,ui,indoors=false,greeting=''){
     const sellable=eggs.eggs>(eggs.orderDone?0:poultry.eggOrderCount);
     const duckEggs=game.ducks?.eggs??0;
     const sellableDuck=duckEggs>(game.ducks?.orderDone?0:ducks.duckOrderCount);
-    return top+duckOrderRow(game,ui,true)+chickenOrderRow(game,ui,true)+(ducks.duckYardBuilt(game)?row('出售剩余鸭蛋',
+    const gooseEggs=game.geese?.eggs??0;
+    const sellableGoose=gooseEggs>(game.geese?.orderDone?0:geese.gooseOrderCount);
+    return top+gooseOrderRow(game,ui,true)+duckOrderRow(game,ui,true)+(geese.gooseYardBuilt(game)?row('出售剩余鹅蛋',
+      '库存 '+gooseEggs+' 枚 · '+geese.gooseEggPrice+' 金币 / 枚',
+      action('卖 1 枚鹅蛋','sellGooseEgg',{disabled:!atDoor||!sellableGoose})): '')+chickenOrderRow(game,ui,true)+(ducks.duckYardBuilt(game)?row('出售剩余鸭蛋',
       '库存 '+duckEggs+' 枚 · '+ducks.duckEggPrice+' 金币 / 枚',
       action('卖 1 枚鸭蛋','sellDuckEgg',{disabled:!atDoor||!sellableDuck})): '')+(poultry.coopBuilt(game)?row('出售剩余鸡蛋','库存 '+eggs.eggs+' 枚 · '+poultry.eggPrice+' 金币 / 枚',
       action('卖 1 枚','sellChickenEgg',{disabled:!atDoor||!sellable})): '')+(offer?row('商店收购单',F.crops[offer.id].name+' '+offer.count+' 份 · 共 '+(offer.count*offer.price)+' 金币 · '+orderDeadline(offer),

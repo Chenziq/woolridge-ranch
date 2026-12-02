@@ -1,3 +1,4 @@
+import {gooseAlert,gooseYard} from './geese.mjs';
 import {grazingPlots,hasGrass,landLimits,landOpen,lands,mapBounds,pastureOpen,projectDone,river,terrainPoint,waterOpen,ranchWaterPoints,waterSearchDistance,dogWatching,nightPatrolPoint} from './game.mjs';
 import {farmPlots,shop} from './farming.mjs';
 import {penBounds} from './enclosure.mjs';
@@ -208,8 +209,10 @@ export function createMinimap(canvas,{large=false,viewport}={}){
     const wolf=!large&&game.event?.type==='wolf'?game.event:null;
     const watching=!large&&game.dogOwned&&dogWatching(game);
     const patrol=watching&&game.nightWatch?.patrol;
+    const gooseWarning=gooseAlert(game);
     const corners=viewport?.();
     const description=(large?'北向牧场大地图':'北向牧场小地图')+'，标出牧羊人、羊群、草场、水槽、商店、农田、工人和未解锁区域'+
+      (gooseWarning?'，黄色圆环是林缘鹅苑的鹅鸣提醒':'')+
       (corners?'，深绿描边表示当前镜头视野':'')+
       (game.sheep.some(animal=>animal.missing)?'，有羊待寻找':'')+(wolf?'，红色菱形标出狼的位置':'')+
       (patrol?'，蓝色虚线标出麦芽沿圈门的巡逻路线':watching?'，蓝色圆点标出警戒中的麦芽':'');
@@ -253,6 +256,12 @@ export function createMinimap(canvas,{large=false,viewport}={}){
     }
     if(watching)watchDogMark(ctx,project(game.pup.x,game.pup.z));
     if(wolf)wolfMark(ctx,project(wolf.x,wolf.z));
+    if(gooseWarning){
+      ctx.save();
+      ctx.beginPath();ctx.arc(px(gooseYard.door.x),pz(gooseYard.door.z),large?8:5.6,0,Math.PI*2);
+      ctx.fillStyle='#efc56b85';ctx.strokeStyle='#885727';ctx.lineWidth=1.2;ctx.fill();ctx.stroke();
+      ctx.restore();
+    }
   }
   return {draw,project:(x,z)=>project?.(x,z),unproject:(x,y)=>unproject?.(x,y)};
 }

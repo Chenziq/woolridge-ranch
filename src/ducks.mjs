@@ -1,4 +1,4 @@
-import {canLetOut,coopBuilt,coopUnlocked,payPoultryConstruction} from './chickens.mjs?v=0.6.1';
+import {canLetOut,coopBuilt,coopUnlocked,payPoultryConstruction} from './chickens.mjs?v=0.6.2';
 import {nearShop} from './farming.mjs';
 import {rainedToday} from './daylight.mjs';
 

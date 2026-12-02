@@ -1,12 +1,13 @@
-import {duckYard,duckYardBuilt,duckYardUnlocked,ducksOutside,duckCount,pondMinWater,pondMaxDirt} from './ducks.mjs';
-import {coop,coopBuilt,coopUnlocked,chickensOutside,henCount} from './chickens.mjs?v=0.6.1';
+import {gooseYard,gooseYardBuilt,gooseYardUnlocked,geeseOutside,gooseAlert,gooseCount} from './geese.mjs';
+import {duckYard,duckYardBuilt,duckYardUnlocked,ducksOutside,duckCount,pondMinWater,pondMaxDirt} from './ducks.mjs?v=0.6.2';
+import {coop,coopBuilt,coopUnlocked,chickensOutside,henCount} from './chickens.mjs?v=0.6.2';
 import * as T from './vendor/three.module.js';
 import {createSheep,poseSheep} from './sheep-model.mjs';
 import {createSheepdog,createShepherd,poseSheepdog,poseShepherd} from './ranch-characters.mjs';
 import {createWeatherView,weatherLook} from './weather-view.mjs';
 import {createPastureVisuals,createWildGrassVisuals} from './pasture-visuals.mjs';
 import {pastureDistance} from './pasture-growth.mjs';
-import {river,seasons,weather,mapBounds,facilities,kennel,grazingPlots,waterPoints,ranchWaterPoints,findWaterPoint,waterOpen,lands,landOpen,regionAt,landLimits,track,meadowGround,terrainPoint as chart,mushroomPlots,mushroomsRipe,watchLampOn,dogWatching} from './game.mjs?v=0.6.1';
+import {river,seasons,weather,mapBounds,facilities,kennel,grazingPlots,waterPoints,ranchWaterPoints,findWaterPoint,waterOpen,lands,landOpen,regionAt,landLimits,track,meadowGround,terrainPoint as chart,mushroomPlots,mushroomsRipe,watchLampOn,dogWatching} from './game.mjs?v=0.6.2';
 import {crops,farmPlots,shop,isRipe,fieldMoisture} from './farming.mjs';
 import {enclosureLayouts,mainGate,sideGate} from './enclosure.mjs';
 import {workersPresent} from './workers.mjs';
@@ -392,6 +393,85 @@ function buildDuckYardView(parent){
       bird.rotation.z=outside?step*(swimming?.025:.09):0;
       head.rotation.x=Math.pow(Math.max(0,Math.sin(time*2.6+i*1.4)),6)*(swimming?.75:.33);
       feet.forEach((foot,n)=>{foot.visible=!swimming;foot.rotation.x=outside?step*(n?1:-1)*.47:0;});
+    });
+  };
+}
+
+function buildGooseYardView(parent){
+  const yard=new T.Group(),house=new T.Group(),gate=new T.Group(),sign=new T.Group();
+  parent.add(yard);yard.add(house,sign);house.add(gate);
+  const {x,z,halfX,halfZ,door}=gooseYard;
+  const pineGreen=mat('#647857'), pale=mat('#fff3da'), grey=mat('#d6cbb9'), bill=mat('#df9749');
+  const ground=height(x,z),signY=height(door.x,door.z);
+  box(sign,darkWood,door.x,signY+.43,door.z,.15,.86,.15);
+  box(sign,pineGreen,door.x,signY+.86,door.z,.9,.52,.12);
+  puff(sign,pale,door.x,signY+.87,door.z+.07,.19,.11,.024);
+  puff(sign,pale,door.x+.085,signY+.96,door.z+.07,.066,.122,.023);
+  for(const side of [-1,1]){
+    fence(house,[x+side*halfX,z-halfZ],[x+side*halfX,z+halfZ]);
+    fence(house,[x+side*halfX,z-halfZ],[x+side*1.13,z-halfZ]);
+  }
+  fence(house,[x-halfX,z+halfZ],[x+halfX,z+halfZ]);
+  gate.position.set(x-1.13,height(x,z-halfZ),z-halfZ);
+  for(const y of [.45,.89])box(gate,rail,1.13,y,0,2.26,.12,.1);
+  for(const dx of [.05,2.2])box(gate,wood,dx,.73,0,.12,1.2,.13);
+  const shelterX=x-.38,shelterZ=z+1.44,shelterY=height(shelterX,shelterZ);
+  for(const dx of [-1.5,1.5])box(house,darkWood,shelterX+dx,shelterY+.7,shelterZ-.69,.15,1.4,.15);
+  box(house,wood,shelterX,shelterY+.66,shelterZ+.67,3.1,1.32,.13);
+  box(house,pineGreen,shelterX,shelterY+1.42,shelterZ,3.36,.18,1.76).rotation.x=.16;
+  box(house,rail,shelterX,shelterY+.13,shelterZ,3.05,.19,1.53);
+  box(house,wood,x+1.93,ground+.17,z-.46,.83,.26,.52);
+  box(house,mat('#72a5a3'),x+1.93,ground+.30,z-.46,.69,.053,.37);
+  const lens=mat('#ecb865',{emissive:'#e59b41',emissiveIntensity:0});
+  box(house,darkWood,x+1.43,ground+.78,z-halfZ,.13,1.56,.15);
+  puff(house,lens,x+1.43,ground+1.64,z-halfZ,.11,.19,.11);
+  const lamp=new T.PointLight('#ffc87b',0,9,1.65);
+  lamp.position.set(x+1.43,ground+1.64,z-halfZ);house.add(lamp);
+  const eggs=Array.from({length:4},(_,i)=>puff(house,pale,shelterX-.57+i*.16,shelterY+.28,shelterZ-.24,.085,.11,.08));
+  const birds=Array.from({length:gooseCount},(_,i)=>{
+    const bird=new T.Group(),head=new T.Group(),jaw=new T.Group();
+    house.add(bird);bird.add(head);head.add(jaw);
+    const coat=i?grey:pale;
+    puff(bird,coat,0,.39,0,.34,.31,.48);
+    puff(bird,coat,0,.54,-.34,.16,.19,.25);
+    for(const side of [-1,1])puff(bird,coat,side*.26,.47,-.09,.114,.18,.31);
+    head.position.set(0,.48,.28);
+    puff(head,coat,0,.24,.03,.114,.32,.128).rotation.x=-.18;
+    puff(head,coat,0,.55,.10,.151,.16,.177);
+    puff(head,bill,0,.507,.25,.084,.037,.101);
+    jaw.position.set(0,.482,.18);
+    puff(jaw,bill,0,0,.073,.077,.024,.09);
+    for(const side of [-1,1])puff(head,nose,side*.138,.597,.16,.025,.029,.025);
+    const feet=[-.14,.14].map(side=>puff(bird,bill,side,.071,.10,.094,.044,.14));
+    return {bird,head,jaw,feet,positioned:false};
+  });
+  return (game,time,dt)=>{
+    yard.visible=gooseYardUnlocked(game);
+    house.visible=gooseYardBuilt(game);
+    if(!house.visible)return;
+    const flock=game.geese,alert=gooseAlert(game);
+    const outside=geeseOutside(game);
+    gate.rotation.y=outside?-1.52:0;
+    lamp.intensity=alert?.lit?7:0;lens.emissiveIntensity=alert?.lit?2:0;
+    eggs.forEach((egg,i)=>egg.visible=i<flock.nest);
+    birds.forEach((pose,i)=>{
+      const {bird,head,jaw,feet}=pose;
+      const angle=time*.53+i*1.66;
+      const targetX=outside?x+Math.cos(angle)*1.9:shelterX-.74+i*1.37;
+      const targetZ=outside?z+Math.sin(angle)*1.34:shelterZ-.49;
+      const dx=targetX-bird.position.x,dz=targetZ-bird.position.z;
+      const length=Math.hypot(dx,dz);
+      const walking=pose.positioned&&length>.08;
+      if(!pose.positioned){bird.position.set(targetX,0,targetZ);pose.positioned=true;}
+      else if(walking){const fraction=Math.min(1,dt*1.65/length);bird.position.x+=dx*fraction;bird.position.z+=dz*fraction;}
+      if(walking)bird.rotation.y=Math.atan2(dx,dz);
+      const stride=walking?Math.sin(time*10+i*1.8):0;
+      bird.position.y=height(bird.position.x,bird.position.z)+Math.abs(stride)*.035;
+      bird.rotation.z=stride*.07;
+      feet.forEach((foot,n)=>foot.rotation.x=stride*(n?1:-1)*.46);
+      const honk=alert&&!alert.lit?Math.pow(Math.max(0,Math.sin(time*2.1-i)),12):0;
+      jaw.rotation.x=honk*.46;
+      head.rotation.x=honk*-.18+Math.pow(Math.max(0,Math.sin(time*1.6+i)),9)*.34;
     });
   };
 }
@@ -821,6 +901,7 @@ export function createWorld(canvas){
   buildShop(base);
   const drawChickenCoop=buildChickenCoop(base);
   const drawDuckYard=buildDuckYardView(base);
+  const drawGooseYard=buildGooseYardView(base);
   const drawFields=fieldModels(base);
   const fields=grainBeds(base);
   for(let i=0;i<34;i++){
@@ -1026,6 +1107,7 @@ export function createWorld(canvas){
     drawFields.forEach(drawField=>drawField(game));
     drawChickenCoop(game,t);
     drawDuckYard(game,t);
+    drawGooseYard(game,t,dt);
     pens.forEach((group,stage)=>{group.visible=game.enclosure.stage===stage;});
     previews.forEach((line,stage)=>{line.visible=stage>game.enclosure.stage&&stage===(previewStage||game.enclosure.pending);});
     closedSide.visible=game.enclosure.stage>=2&&!game.enclosure.secondOpen;
@@ -1173,6 +1255,10 @@ export function createWorld(canvas){
       if(duckYardUnlocked(game)){
         const hatch=toScreen(duckYard.door.x,duckYard.door.z,.95);
         if(Math.hypot(px-hatch.x,py-hatch.y)<Math.max(16,zoom*11))return {ducks:true,...duckYard.door};
+      }
+      if(gooseYardUnlocked(game)){
+        const hatch=toScreen(gooseYard.door.x,gooseYard.door.z,.95);
+        if(Math.hypot(px-hatch.x,py-hatch.y)<Math.max(16,zoom*11))return {geese:true,...gooseYard.door};
       }
       const feature=Object.entries(facilities).find(([,f])=>{
         const p=toScreen(f.x,f.z,2.9);
