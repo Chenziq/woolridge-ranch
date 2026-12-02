@@ -1,6 +1,6 @@
 import {gooseAlert,gooseYard} from './geese.mjs';
 import {grazingPlots,hasGrass,landLimits,landOpen,lands,mapBounds,pastureOpen,projectDone,river,terrainPoint,waterOpen,ranchWaterPoints,waterSearchDistance,dogWatching,nightPatrolPoint} from './game.mjs';
-import {farmPlots,shop} from './farming.mjs';
+import {farmPlots,shop} from './farming.mjs?v=0.6.5';
 import {penBounds} from './enclosure.mjs';
 import {workersPresent} from './workers.mjs';
 
@@ -138,7 +138,7 @@ export function createMinimap(canvas,{large=false,viewport}={}){
     project=(x,z)=>({x:px(x),y:pz(z)});
     unproject=(x,y)=>({x:minX+(x-px(minX))/scale,z:minZ+(y-pz(minZ))/scale});
     const dpr=Math.min(2,devicePixelRatio||1);
-    const nextKey=[width,height,dpr,layer,game.season,game.pasture,game.projects.bridge,game.projects.trough,game.builtTroughs?.length||0,game.rank>=6,game.enclosure.stage,
+    const nextKey=[width,height,dpr,layer,game.season,game.pasture,game.projects.bridge,game.projects.trough,game.builtTroughs?.length||0,game.rank>=6,game.enclosure.stage,Boolean(game.largeFarm?.built),
       ...farmPlots.map(p=>Boolean(game.farm.fields[p.id])),
       ...lands.map(land=>Number(landOpen(game,land.id))),
       ...grazingPlots.map((_,i)=>pastureOpen(game,i)?1+Number(hasGrass(game,i)):0)].join(':');
@@ -186,7 +186,7 @@ export function createMinimap(canvas,{large=false,viewport}={}){
       base.strokeRect(px(pen.left),pz(pen.back),(pen.right-pen.left)*scale,(pen.front-pen.back)*scale);
       if(layer!=='pasture')shopMark(base,px(shop.x),pz(shop.z));
       if(layer!=='pasture'&&game.rank>=6)for(const plot of farmPlots){
-        if(!landOpen(game,plot.land))continue;
+        if(!landOpen(game,plot.land)||plot.largeFarm&&!game.largeFarm?.built)continue;
         const x=px(plot.x),y=pz(plot.z),w=Math.max(5,plot.halfX*scale*2);
         base.fillStyle=game.farm.fields[plot.id]?'#a36d47':'#baaa71';
         base.fillRect(x-w/2,y-2.1,w,4.2);

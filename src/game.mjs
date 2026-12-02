@@ -1,15 +1,16 @@
+import {initializeLargeFarm,largeFarmBuilt} from './large-farm.mjs';
 import {finishCompost,initializeCompost} from './compost.mjs';
 import {finishNurseryDay,flockAdults,initializeNursery,nurseryBuilt,nurserySite,poultrySpecies} from './nursery.mjs';
-import {checkGooseNight,finishGooseDay,gooseAlert,gooseYard,gooseYardBuilt,initializeGeese} from './geese.mjs?v=0.6.4';
-import {duckYard,duckYardBuilt,finishDuckDay,initializeDucks} from './ducks.mjs?v=0.6.4';
-import {coop,coopBuilt,finishChickenDay,initializeChickens} from './chickens.mjs?v=0.6.4';
+import {checkGooseNight,finishGooseDay,gooseAlert,gooseYard,gooseYardBuilt,initializeGeese} from './geese.mjs?v=0.6.5';
+import {duckYard,duckYardBuilt,finishDuckDay,initializeDucks} from './ducks.mjs?v=0.6.5';
+import {coop,coopBuilt,finishChickenDay,initializeChickens} from './chickens.mjs?v=0.6.5';
 import {profile,ready} from './campaign.mjs';
 import {markGrazing,pastureDistance,pastureGridSize,recoverGrazing} from './pasture-growth.mjs';
 import {advanceWildGrowth,biteWildGrass,createWildGrassLayout,finishWildGrassDay} from './wild-grass.mjs';
 import {sheepBodyReach,sheepFootprint} from './sheep-body.mjs';
-import {advanceFields,giveStarterSeed,initializeFarm,pinCropOrder,shop,farmPlots,cropStock,useCropStock} from './farming.mjs?v=0.6.4';
+import {advanceFields,giveStarterSeed,initializeFarm,pinCropOrder,shop,farmPlots,cropStock,useCropStock} from './farming.mjs?v=0.6.5';
 import {capacityBonus,enclosureLayouts,finishExpansion,gateFor,initializeEnclosure,insidePen,openPenGates,penBounds,restInPen} from './enclosure.mjs';
-import {nextWorkerDay,outstandingShifts,stepWorkers,takeoverWorker,workerSheepDirective,workerWorking} from './workers.mjs?v=0.6.4';
+import {nextWorkerDay,outstandingShifts,stepWorkers,takeoverWorker,workerSheepDirective,workerWorking} from './workers.mjs?v=0.6.5';
 import {startRainPatrol} from './patrol.mjs';
 import {advanceRanchClock,currentWeather,dayEnd,dayStart,duskStart,formatRanchTime,isNight,migrateRanchClock,overnightWeather,ranchLight,ranchMinute,rainedToday,wolfCheckTime} from './daylight.mjs';
 export const seasons = [
@@ -230,6 +231,7 @@ export function newGame(){
   initializeGeese(game);
   initializeNursery(game);
   initializeCompost(game);
+  initializeLargeFarm(game);
   initializeFarm(game);
   initializeEnclosure(game);
   return game;
@@ -268,6 +270,7 @@ export function upgradeSave(game){
   initializeGeese(game);
   initializeNursery(game);
   initializeCompost(game);
+  initializeLargeFarm(game);
   initializeFarm(game);
   initializeEnclosure(game);
   giveStarterSeed(game);
@@ -1014,9 +1017,10 @@ function blocked(old,x,z,game){
   if (((x-mapBounds.center)/(mapBounds.halfWidth-1.2))**8+((z-mapBounds.centerZ)/(mapBounds.halfDepth-1))**8>1 ||
     !landOpen(game,regionAt(x,z)) || inRiver(x,z,projectDone(game,'bridge'),landOpen(game,'pines')))return true;
   if(sites.some(place=>occupies(place,x,z)))return true;
-  if(coopBuilt(game)&&occupies(coop,x,z)&&!occupies(coop,old.x,old.z))return true;
-  if(duckYardBuilt(game)&&occupies(duckYard,x,z)&&!occupies(duckYard,old.x,old.z))return true;
-  if(gooseYardBuilt(game)&&occupies(gooseYard,x,z)&&!occupies(gooseYard,old.x,old.z))return true;
+  for(const pen of pensWithUpgrades){
+    const place=largeFarmBuilt(game)?pen.wider:pen.site;
+    if(pen.built(game)&&occupies(place,x,z)&&!occupies(place,old.x,old.z))return true;
+  }
   if(nurseryBuilt(game)&&occupies(nurserySite,x,z)&&!occupies(nurserySite,old.x,old.z))return true;
   if (inside(old.x,old.z,game)===inside(x,z,game))return false;
   return !openPenGates(game).some(gate=>Math.abs(x-gate.x)<gate.opening&&Math.abs(z-gate.z)<.6);
@@ -1086,7 +1090,11 @@ function crossesBox(a,b,box){
 }
 const boxCorners=box=>[box.left-.7,box.right+.7].flatMap(x=>[box.front+.7,box.back-.7].map(z=>({x,z})));
 const siteBox=({x,z,halfX,halfZ})=>({left:x-halfX,right:x+halfX,back:z-halfZ,front:z+halfZ});
-const structureBoxes=sites.map(siteBox),coopBox=siteBox(coop),duckBox=siteBox(duckYard),gooseBox=siteBox(gooseYard),nurseryBox=siteBox(nurserySite);
+const structureBoxes=sites.map(siteBox),nurseryBox=siteBox(nurserySite);
+const pensWithUpgrades=[[coop,coopBuilt],[duckYard,duckYardBuilt],[gooseYard,gooseYardBuilt]].map(([site,built])=>{
+  const wider={...site,x:site.x-1.3,halfX:site.halfX+1.3};
+  return {site,built,wider,box:siteBox(site),wideBox:siteBox(wider)};
+});
 function aroundBox(actor,target,box){
   if(!crossesBox(actor,target,box))return target;
   const corners=boxCorners(box);
@@ -1156,9 +1164,7 @@ function routePastPen(actor,target,game){
 function route(actor,target,game){
   let waypoint=routePastPen(actor,target,game);
   for(const box of structureBoxes)waypoint=aroundBox(actor,waypoint,box);
-  if(coopBuilt(game))waypoint=aroundBox(actor,waypoint,coopBox);
-  if(duckYardBuilt(game))waypoint=aroundBox(actor,waypoint,duckBox);
-  if(gooseYardBuilt(game))waypoint=aroundBox(actor,waypoint,gooseBox);
+  for(const pen of pensWithUpgrades)if(pen.built(game))waypoint=aroundBox(actor,waypoint,largeFarmBuilt(game)?pen.wideBox:pen.box);
   return nurseryBuilt(game)?aroundBox(actor,waypoint,nurseryBox):waypoint;
 }
 function workerNavigation(game,pace){

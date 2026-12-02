@@ -79,9 +79,11 @@ export function buyChickenFeed(game){
   game.coins-=feedPrice;game.chickens.feed++;
   return true;
 }
-export function millChickenFeed(game){
-  if(!coopBuilt(game)||!game.built.mill||cropStock(game,'corn')<2||cropStock(game,'wheat')<1)return false;
-  useCropStock(game,'corn',2);useCropStock(game,'wheat',1);game.chickens.feed+=4;
+export const maxPoultryBatches=game=>game.largeFarm?.built?5:1;
+export function millChickenFeed(game,batches=1){
+  if(!Number.isInteger(batches)||batches<1||batches>maxPoultryBatches(game))return false;
+  if(!coopBuilt(game)||!game.built.mill||cropStock(game,'corn')<2*batches||cropStock(game,'wheat')<batches)return false;
+  useCropStock(game,'corn',2*batches);useCropStock(game,'wheat',batches);game.chickens.feed+=4*batches;
   return true;
 }
 export function deliverEggOrder(game){

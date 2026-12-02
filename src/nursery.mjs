@@ -1,7 +1,7 @@
-import {coopBuilt,coopCapacity,henCount,payPoultryConstruction} from './chickens.mjs?v=0.6.4';
-import {duckYardBuilt,duckCapacity,duckCount,pondReady} from './ducks.mjs?v=0.6.4';
-import {gooseYardBuilt,gooseYardUnlocked,gooseCapacity,gooseCount} from './geese.mjs?v=0.6.4';
-import {nearShop} from './farming.mjs?v=0.6.4';
+import {coopBuilt,coopCapacity,henCount,payPoultryConstruction} from './chickens.mjs?v=0.6.5';
+import {duckYardBuilt,duckCapacity,duckCount,pondReady} from './ducks.mjs?v=0.6.5';
+import {gooseYardBuilt,gooseYardUnlocked,gooseCapacity,gooseCount} from './geese.mjs?v=0.6.5';
+import {nearShop} from './farming.mjs?v=0.6.5';
 
 export const nurserySite={name:'松林孵化间',x:13,z:47.2,halfX:2.55,halfZ:2.15,door:{x:13,z:44.2},cost:380};
 export const nurseryCapacity=2;
@@ -19,6 +19,7 @@ export const nearNursery=game=>Math.hypot(game.player.x-nurserySite.door.x,game.
 export const birdsIn= (game,stage)=>game.nursery?.birds.filter(bird=>bird.stage===stage)??[];
 export const nurseryUsed=game=>birdsIn(game,'egg').length+birdsIn(game,'chick').length;
 export const birdsOf=(game,kind)=>game.nursery?.birds.filter(bird=>bird.kind===kind)??[];
+export const flockCapacity=(game,kind)=>game.largeFarm?.built?8:poultrySpecies[kind].capacity;
 export const flockUsed=(game,kind)=>poultrySpecies[kind].starter+birdsOf(game,kind).length;
 export const flockAdults=(game,kind)=>poultrySpecies[kind].starter+birdsOf(game,kind).filter(bird=>bird.stage==='adult').length;
 export const settledBirds=(game,kind)=>birdsOf(game,kind).filter(bird=>bird.stage==='young'||bird.stage==='adult');
@@ -45,7 +46,7 @@ export function placementReason(game,kind){
   const species=Object.hasOwn(poultrySpecies,kind)&&poultrySpecies[kind];
   if(!nurseryBuilt(game)||!species||!species.built(game))return '先完成孵化间和对应禽舍。';
   if(!game.nursery.eggs[kind])return '先到阿棠柜台领取这种受精蛋。';
-  if(flockUsed(game,kind)>=species.capacity)return '对应禽栏已满。';
+  if(flockUsed(game,kind)>=flockCapacity(game,kind))return '对应禽栏已满。';
   if(nurseryUsed(game)>=nurseryCapacity)return '两处育幼位都已预留。';
   return '';
 }

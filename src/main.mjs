@@ -1,20 +1,21 @@
+import * as large from './large-farm.mjs';
 import * as compost from './compost.mjs';
-import * as nursery from './nursery.mjs?v=0.6.4';
-import * as geese from './geese.mjs?v=0.6.4';
-import * as ducks from './ducks.mjs?v=0.6.4';
-import * as poultry from './chickens.mjs?v=0.6.4';
-import * as gameApi from './game.mjs?v=0.6.4';
+import * as nursery from './nursery.mjs?v=0.6.5';
+import * as geese from './geese.mjs?v=0.6.5';
+import * as ducks from './ducks.mjs?v=0.6.5';
+import * as poultry from './chickens.mjs?v=0.6.5';
+import * as gameApi from './game.mjs?v=0.6.5';
 import {construct,pending,profile,ready,objective,ranks,chapterChecklist} from './campaign.mjs';
-import {createWorld} from './world.mjs?v=0.6.4';
-import {createMinimap} from './minimap.mjs?v=0.6.4';
-import * as farm from './farming.mjs?v=0.6.4';
-import * as staff from './workers.mjs?v=0.6.4';
+import {createWorld} from './world.mjs?v=0.6.5';
+import {createMinimap} from './minimap.mjs?v=0.6.5';
+import * as farm from './farming.mjs?v=0.6.5';
+import * as staff from './workers.mjs?v=0.6.5';
 import * as enclosure from './enclosure.mjs';
-import {chickenOrderRow,chickenPanel,duckOrderRow,duckPanel,gooseOrderRow,goosePanel,nurseryPanel,compostPanel,crewPanel,diaryShopOrder,enclosureConditions,enclosurePanel,farmPanel,fieldStatus,shopConversation,shopPanel,supplyPanel,workerStatus} from './farm-ui.mjs?v=0.6.4';
+import {chickenOrderRow,chickenPanel,duckOrderRow,duckPanel,gooseOrderRow,goosePanel,nurseryPanel,compostPanel,largeFarmPanel,batchFeedPanel,winterSupplyPanel,crewPanel,diaryShopOrder,enclosureConditions,enclosurePanel,farmPanel,fieldStatus,shopConversation,shopPanel,supplyPanel,workerStatus} from './farm-ui.mjs?v=0.6.5';
 import {deliverSupply,supplyPlan} from './supply.mjs';
 import {activePatrol,clearPatrolSite,nearPatrolSite,patrolReward,patrolSitePending,patrolSites} from './patrol.mjs';
 import {clockProgress,currentWeather,dayStart,duskStart,formatRanchTime,isNight,nightForecast,nightStart,ranchLight,ranchMinute} from './daylight.mjs';
-import {createRanchAudio} from './audio.mjs?v=0.6.4';
+import {createRanchAudio} from './audio.mjs?v=0.6.5';
 
 const svg = {
   expand:'<path d="M5 9V5h4m6 0h4v4m0 6v4h-4m-6 0H5v-4"/>',
@@ -86,8 +87,9 @@ const coopDiaryPage=()=>game.free?diaryChapters.length:game.rank>=7?5:4;
 const duckDiaryPage=()=>coopDiaryPage()+1;
 const gooseDiaryPage=()=>duckDiaryPage()+1;
 const nurseryDiaryPage=()=>gooseDiaryPage()+1;
-const diaryLength=()=>coopDiaryPage()+Number(poultry.coopUnlocked(game))+Number(ducks.duckYardUnlocked(game))+Number(geese.gooseYardUnlocked(game))+Number(nursery.nurseryUnlocked(game));
-const releaseVersion='0.6.4';
+const largeFarmDiaryPage=()=>nurseryDiaryPage()+1;
+const diaryLength=()=>coopDiaryPage()+Number(poultry.coopUnlocked(game))+Number(ducks.duckYardUnlocked(game))+Number(geese.gooseYardUnlocked(game))+Number(nursery.nurseryUnlocked(game))+Number(large.largeFarmUnlocked(game));
+const releaseVersion='0.6.5';
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
 const openingScenes=[
   {title:'沿溪而来',story:'你沿着溪流走进山谷，来接手一座空置的老牧场。',
@@ -102,7 +104,7 @@ const keys=new Set();
 const pointers=new Map();
 let pinch=null;
 const title={care:'羊群',dog:'麦芽',dogQuick:'麦芽',build:'牧场改造',book:'牧场日记',lands:'土地扩建',event:'牧场事件',settings:'游戏设置',weather:'时钟与天气',
-  farm:'农田',shop:'溪谷商店',crew:'雇工排班',enclosure:'羊圈扩建',workclose:'今日排班',dayclose:'结束今天',patrol:'溪边巡护',night:'夜间值守',coop:'松林鸡舍',ducks:'溪边鸭栏',geese:'林缘鹅苑',nursery:'松林孵化间',compost:'堆肥'};
+  farm:'农田',shop:'溪谷商店',crew:'雇工排班',enclosure:'羊圈扩建',workclose:'今日排班',dayclose:'结束今天',patrol:'溪边巡护',night:'夜间值守',coop:'松林鸡舍',ducks:'溪边鸭栏',geese:'林缘鹅苑',nursery:'松林孵化间',compost:'堆肥',largeFarm:'松林大农场'};
 const text=(id,value)=>{if($(id).textContent!==String(value))$(id).textContent=value;};
 const show=(id,value)=>{$(id).hidden=!value;};
 function save(){
@@ -511,8 +513,7 @@ function renderDiary(){
       (game.rank>=6?row('农田与仓储',farm.cropStock(game)+' / '+farm.cropCapacity(game)+' 份作物'+
         (game.built.barn&&!game.farm.firstHarvest?' · 首次收获前仍有谷物补贴':''),
         action('查看农田','openFarm',{primary:true}))+row('种子',farm.cropEntries.map(([id,c])=>c.name+' '+game.farm.seeds[id]).join(' · ')):'')+
-      (game.built.mill&&poultry.coopBuilt(game)?row('加工禽粮','2 玉米 + 1 小麦 → 4 份禽粮',
-        action('加工','millChickenFeed',{disabled:farm.cropStock(game,'corn')<2||farm.cropStock(game,'wheat')<1})): '')+
+      batchFeedPanel(game,panelUi)+
       (game.built.mill?stack(action('磨一袋饲料','grind',{disabled:game.grain<2||game.meal>=gameApi.mealCapacity,primary:true}),
         action('加工玉米','grind',{value:'corn',disabled:farm.cropStock(game,'corn')<2||game.meal>=gameApi.mealCapacity}),
         action('加工小麦','grind',{value:'wheat',disabled:farm.cropStock(game,'wheat')<2||game.meal>=gameApi.mealCapacity}),
@@ -524,9 +525,10 @@ function renderDiary(){
       (game.rank===12?row('牧场年检','确认桥、果园、水槽皆已交付。',action(game.task.checked?'已检查':'设施巡查','check',{disabled:game.task.checked})):'' )+
       (game.diary.length?game.diary.slice(0,10).map(entry=>row('第 '+entry.day+' 天 · '+gameApi.seasons[entry.season].name+'季',entry.note)).join(''):'<p>完成第一次日结后，经营记录会写在这里。</p>'),
     ()=>crewPanel(game,panelUi,gameApi),
-    ()=>supplyPanel(game,panelUi),
+    ()=>winterSupplyPanel(game,panelUi)+supplyPanel(game,panelUi),
   ];
-  area.innerHTML=diaryPage===nurseryDiaryPage()?'<h2>松林孵化间</h2>'+nurseryPanel(game,panelUi,{remote:true})+(compost.compostUnlocked(game)?row('堆肥','用旧铺料熟成堆肥，给农田施用。',action('查看堆肥','openCompost')):''):
+  area.innerHTML=diaryPage===largeFarmDiaryPage()?'<h2>松林大农场</h2>'+largeFarmPanel(game,panelUi):
+    diaryPage===nurseryDiaryPage()?'<h2>松林孵化间</h2>'+nurseryPanel(game,panelUi,{remote:true})+(compost.compostUnlocked(game)?row('堆肥','用旧铺料熟成堆肥，给农田施用。',action('查看堆肥','openCompost')):''):
     diaryPage===gooseDiaryPage()?'<h2>林缘鹅苑</h2>'+goosePanel(game,panelUi,{remote:true}):
     diaryPage===duckDiaryPage()?'<h2>溪边鸭栏</h2>'+duckPanel(game,panelUi,{remote:true}):
     diaryPage===coopDiaryPage()?'<h2>松林鸡舍</h2>'+chickenPanel(game,panelUi,{remote:true}):
@@ -678,9 +680,10 @@ function renderPanel(){
     html=nurseryPanel(game,panelUi);
   }
   if(panel==='compost')html=compostPanel(game,panelUi);
+  if(panel==='largeFarm')html=largeFarmPanel(game,panelUi);
   if(panel==='build'){
     const items=pending(game);
-    html=stack(action('土地扩建','openLands'),action('羊圈扩建','openEnclosure'),...(poultry.coopUnlocked(game)?[action('松林鸡舍','openCoop'),action('溪边鸭栏','openDuckYard')]:[]),...(ducks.duckYardUnlocked(game)?[action('林缘鹅苑','openGooseYard')]:[]),...(geese.gooseYardUnlocked(game)?[action('松林孵化间','openNursery')]:[]),...(compost.compostUnlocked(game)?[action('堆肥','openCompost')]:[]),...(game.rank>=6?[action('农田与商店','openFarm',{primary:true})]:[]))+dogEnrollmentRow()+
+    html=stack(action('土地扩建','openLands'),action('羊圈扩建','openEnclosure'),...(poultry.coopUnlocked(game)?[action('松林鸡舍','openCoop'),action('溪边鸭栏','openDuckYard')]:[]),...(ducks.duckYardUnlocked(game)?[action('林缘鹅苑','openGooseYard')]:[]),...(geese.gooseYardUnlocked(game)?[action('松林孵化间','openNursery')]:[]),...(compost.compostUnlocked(game)?[action('堆肥','openCompost'),action('松林大农场','openLargeFarm')]:[]),...(game.rank>=6?[action('农田与商店','openFarm',{primary:true})]:[]))+dogEnrollmentRow()+
       row('建饮水槽',game.rank<gameApi.waterBuildRank?'牧场 '+gameApi.waterBuildRank+' 级开放。':
         gameApi.waterBuildCost+' 金币 / 座 · 在已解锁草场附近选址'+(game.builtTroughs.length?' · 已建 '+game.builtTroughs.length+' 座':''),
         action('选择位置','planWater',{disabled:game.rank<gameApi.waterBuildRank||!largeMap}))+
@@ -799,6 +802,8 @@ function renderPanel(){
     stack(action('重看开场','replayOpening'))+
     '<section class="settings-about" aria-label="开发者信息"><h3>开发者信息</h3><dl><div><dt>开发协作</dt><dd>Codex</dd></div><div><dt>3D 引擎</dt><dd>Three.js</dd></div><div><dt>当前版本</dt><dd><strong>v'+releaseVersion+'</strong></dd></div></dl></section>'+
     '<details class="settings-section" open><summary>更新日志</summary><strong class="release-version">v'+releaseVersion+'</strong><ul>'+
+    '<li>青年禽和首次施肥完成后可扩建松林大农场，开放饲料田、批量磨粮和冬季供货。</li></ul>'+
+    '<strong class="release-version">v0.6.4</strong><ul>'+
     '<li>建成孵化间后可雇禽务帮工，并把旧铺料堆肥后施给农田。</li></ul>'+
     '<strong class="release-version">v0.6.3</strong><ul>'+
     '<li>交付首单鹅蛋后开放松林孵化间，支持受精蛋、预留栏位和跨日育幼。</li></ul>'+
@@ -891,7 +896,7 @@ const initialMapTags=[
     visible:()=>true,active:()=>panel==='shop',run:()=>runAction('openShop','')},
   ...farm.farmPlots.map(plot=>({kind:'field',place:{...plot,height:.35},
     label:()=>plot.name+' · '+fieldStatus(game,plot),aria:()=>plot.name+'，'+fieldStatus(game,plot),
-    visible:()=>game.rank>=6&&gameApi.landOpen(game,plot.land),active:()=>panel==='farm'&&selectedField===plot,
+    visible:()=>game.rank>=6&&gameApi.landOpen(game,plot.land)&&(!plot.largeFarm||large.largeFarmBuilt(game)),active:()=>panel==='farm'&&selectedField===plot,
     run:()=>runAction('openField',plot.id)})),
   ...gameApi.grazingPlots.map((field,i)=>({kind:'grass',place:field,index:i,
     label:()=>field.name+' · '+(gameApi.hasGrass(game,i)?gameApi.grassAmount(game,i):'草已吃完'),
@@ -1084,7 +1089,7 @@ function advance(acceptWork=false,automatic=false){
   const previousPatrol=game.patrol;
   const previousNest=game.chickens.nest,previousDuckNest=game.ducks.nest,previousGooseNest=game.geese.nest;
   const previousHatches=nursery.birdsIn(game,'egg').length,previousYouth=nursery.birdsIn(game,'young').length;
-  const previousCompost=game.compost.stock;
+  const previousCompost=game.compost.stock,previousSeason=game.season;
   if(!gameApi.evening(game,{automatic}))return;
   selected=null;
   if(automatic&&panel&&!['night','dayclose','workclose'].includes(panel))renderPanel();
@@ -1099,7 +1104,8 @@ function advance(acceptWork=false,automatic=false){
   const nurseryNote=nursery.birdsIn(game,'egg').length<previousHatches?'有幼禽在孵化间破壳了。':
     nursery.birdsIn(game,'young').length>previousYouth?'有幼禽长到青年，已入住对应禽栏。':'';
   const compostNote=game.compost.stock>previousCompost?'有一份堆肥已熟成。':'';
-  const morning=[message,chickenNote,duckNote,gooseNote,nurseryNote,compostNote].filter(Boolean).join(' ');
+  const winterNote=previousSeason!==3&&game.season===3&&large.largeFarmBuilt(game)?'松林冬季供货已开放。':'';
+  const morning=[message,chickenNote,duckNote,gooseNote,nurseryNote,compostNote,winterNote].filter(Boolean).join(' ');
   if(automatic)notify('第 '+game.day+' 天开始了。'+morning);
   else startDawn(morning);
 }
@@ -1126,6 +1132,28 @@ function runAction(name,v){
   switch(name){
     case 'diaryChapter':openDiaryChapter(id);return;
     case 'chapterMap':if(panel==='book')setPanel('book');openWorldMap();return;
+    case 'openLargeFarm':openPanel('largeFarm');return;
+    case 'buildLargeFarm':
+      result=large.buildLargeFarm(game,v==='deposit');
+      if(result){message=large.largeFarmBuilt(game)?'松林大农场完工。两块饲料田和三座扩建禽栏已开放。':'已支付大农场订金。';logNote(message);}
+      break;
+    case 'reserveWinterFeed':
+      result=large.reserveWinterFeed(game);
+      if(result){message='已预留 '+large.winterSupply.feed+' 份冬季供货禽粮。';logNote(message);}
+      break;
+    case 'releaseWinterFeed':
+      result=large.releaseWinterFeed(game);
+      if(result)message='预留禽粮已返回共享库存。';
+      break;
+    case 'winterSupplyTrip':
+      if(!large.winterOffer(game)?.ready)return;
+      shopTab='supply';goToDestination('shop');return;
+    case 'deliverWinterSupply':{
+      const earned=panel==='counter'&&large.deliverWinterSupply(game);
+      result=Boolean(earned);
+      if(result){message='松林冬季供货已交付，收入 '+earned+' 金币。';logNote(message);}
+      break;
+    }
     case 'openCompost':openPanel('compost');return;
     case 'startCompost':
       result=compost.startCompost(game);
@@ -1232,8 +1260,8 @@ function runAction(name,v){
       if(result)message='买了 1 份禽粮。';
       break;
     case 'millChickenFeed':
-      result=poultry.millChickenFeed(game);
-      if(result){message='磨坊加工了 4 份禽粮。';logNote(message);}
+      result=poultry.millChickenFeed(game,v===''?1:id);
+      if(result){message='磨坊加工了 '+4*(v===''?1:id)+' 份禽粮。';logNote(message);}
       break;
     case 'eggOrder':
       result=panel==='counter'&&poultry.deliverEggOrder(game);
@@ -1286,7 +1314,7 @@ function runAction(name,v){
     case 'closeShopTalk':
       shopTopic=null;renderPanel();$('shopkeeper-chat').focus({preventScroll:true});return;
     case 'shopTab':
-      if(['buy','sell','hire'].includes(v)||v==='supply'&&game.free){shopTopic=null;shopTab=v;renderPanel();}
+      if(['buy','sell','hire'].includes(v)||v==='supply'&&(game.free||large.largeFarmBuilt(game))){shopTopic=null;shopTab=v;renderPanel();}
       return;
     case 'walkShop':
       if(game.rank<6)return;

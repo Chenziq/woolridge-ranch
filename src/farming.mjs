@@ -7,6 +7,8 @@ export const farmPlots=[
   {id:'east-2',name:'东岸二号田',x:30.2,z:-27,halfX:2.65,halfZ:2.15,cost:35},
   {id:'ridge-1',name:'高地一号田',x:44,z:-20.2,halfX:2.65,halfZ:2.15,land:'ridge',cost:95},
   {id:'ridge-2',name:'高地二号田',x:52,z:-20.2,halfX:2.65,halfZ:2.15,land:'ridge',cost:0},
+  {id:'pines-1',name:'松林一号饲料田',x:32,z:46.7,halfX:2.65,halfZ:2.15,land:'pines',cost:0,largeFarm:true},
+  {id:'pines-2',name:'松林二号饲料田',x:32,z:52.3,halfX:2.65,halfZ:2.15,land:'pines',cost:0,largeFarm:true},
 ];
 export const crops={
   corn:{name:'玉米',rank:6,days:3,cost:8,yield:4,price:5,seasons:[0,1]},
@@ -35,6 +37,7 @@ export function initializeFarm(game){
 export function farmAccess(game,plot){
   if(game.rank<6)return '牧场达到 6 级后开放。';
   if(!game.built.barn)return '先启用谷仓。';
+  if(plot?.largeFarm)return game.largeFarm?.built?'':'先建成松林大农场。';
   if(!plot?.land)return '';
   if(game.rank<9||!game.land?.ridge)return '牧场达到 9 级并购入东部高地后开放。';
   if(game.farm.soldCycles<2)return '完成两轮作物收获与出售后开放。';

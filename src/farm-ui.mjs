@@ -1,10 +1,11 @@
+import * as large from './large-farm.mjs';
 import * as compost from './compost.mjs';
-import * as N from './nursery.mjs?v=0.6.4';
-import * as geese from './geese.mjs?v=0.6.4';
-import * as ducks from './ducks.mjs?v=0.6.4';
-import * as poultry from './chickens.mjs?v=0.6.4';
-import * as F from './farming.mjs?v=0.6.4';
-import * as W from './workers.mjs?v=0.6.4';
+import * as N from './nursery.mjs?v=0.6.5';
+import * as geese from './geese.mjs?v=0.6.5';
+import * as ducks from './ducks.mjs?v=0.6.5';
+import * as poultry from './chickens.mjs?v=0.6.5';
+import * as F from './farming.mjs?v=0.6.5';
+import * as W from './workers.mjs?v=0.6.5';
 import * as E from './enclosure.mjs';
 import {supplyPlan,supplyStages} from './supply.mjs';
 
@@ -30,7 +31,7 @@ export function farmPanel(game,selected,ui){
     return '<p>四季农田 · 谷仓作物 '+F.cropStock(game)+' / '+F.cropCapacity(game)+' 份</p>'+
       stack(action('溪谷商店','openShop',{primary:true}),action('雇工排班','openCrew'),...(compost.compostUnlocked(game)?[action('堆肥','openCompost')]:[]))+
       (!game.built.barn?row('农田','牧场 6 级启用谷仓后，领取第一包玉米种子和免费开垦额度。',action('查看谷仓','diaryChapter',{value:2})):
-        F.farmPlots.map(plot=>row(plot.name,F.farmAccess(game,plot)||fieldStatus(game,plot),action('查看','openField',{value:plot.id}))).join(''))+
+        F.farmPlots.filter(plot=>!plot.largeFarm||large.largeFarmBuilt(game)).map(plot=>row(plot.name,F.farmAccess(game,plot)||fieldStatus(game,plot),action('查看','openField',{value:plot.id}))).join(''))+
       (game.built.barn?row('谷仓库位',F.warehouseReason(game)||'将作物库位扩至 48。',action('扩建 · 140','expandWarehouse',{disabled:!!F.warehouseReason(game)})):'');
   }
   const field=game.farm.fields[selected.id],reason=F.farmAccess(game,selected);
@@ -72,6 +73,54 @@ function tradeForm(mode,id,count,rate,disabled){
     '<label>数量 <input name="quantity" type="number" min="1" max="'+Math.max(1,count)+'" value="1" required inputmode="numeric"'+(disabled?' disabled':'')+'></label>'+
     '<output aria-live="polite">'+rate+' 金币</output>'+button(mode==='buy'?'购买':'出售',disabled)+'</form>';
 }
+export function batchFeedPanel(game,{row,stack,action}){
+  if(!poultry.coopBuilt(game)||!game.built.mill)return '';
+  const corn=F.cropStock(game,'corn'),wheat=F.cropStock(game,'wheat');
+  if(!large.largeFarmBuilt(game))return row('加工禽粮','2 玉米 + 1 小麦 → 4 份禽粮',
+    action('加工','millChickenFeed',{disabled:corn<2||wheat<1}));
+  return row('批量磨禽粮','库存玉米 '+corn+' 份 · 小麦 '+wheat+' 份 · 每批用 2 玉米、1 小麦，产 4 份禽粮。')+
+    stack(...Array.from({length:poultry.maxPoultryBatches(game)},(_,index)=>{
+      const count=index+1;
+      return action('磨 '+count+' 批','millChickenFeed',{value:count,disabled:corn<2*count||wheat<count});
+    }));
+}
+
+export function winterSupplyPanel(game,{row,stack,action},indoors=false){
+  const offer=large.winterOffer(game);
+  if(!offer)return '';
+  const {feed,reward}=large.winterSupply;
+  return '<section class="supply-plan"><h3>松林冬季供货</h3>'+
+    '<p class="supply-timing">'+(offer.done?'本季已交付。':offer.winter?'本季可到阿棠柜台交付。':'可提前备粮，入冬后到阿棠柜台交付。')+
+    ' 已完成 '+offer.deliveries+' 次。'+(offer.crossSeason?' 已完成跨季备粮。':'')+'</p>'+
+    '<dl class="supply-stock">'+offer.items.map(item=>'<div data-ready="'+(offer.done||item.stock>=item.count)+'"><dt>'+item.name+'</dt><dd>'+
+      (offer.done?item.count:item.stock)+' / '+item.count+' '+item.unit+'</dd></div>').join('')+'</dl>'+
+    '<div class="supply-payment"><strong>'+reward+' 金币</strong><span>交付报酬</span></div>'+
+    (offer.done?'':stack(
+      ...(game.largeFarm.reserved?[action('取回预留禽粮','releaseWinterFeed')]:[
+        action('预留 '+feed+' 份禽粮','reserveWinterFeed',{disabled:game.chickens.feed<feed})]),
+      indoors?action('交付冬季供货','deliverWinterSupply',{disabled:!offer.ready||!F.nearShop(game),primary:true}):
+        action('前往商店','winterSupplyTrip',{disabled:!offer.ready,primary:true})))+
+    '<p>预留的禽粮单独保管，喂养和帮工使用共享库存。</p></section>';
+}
+
+export function largeFarmPanel(game,ui){
+  const {row,stack,action}=ui;
+  if(!large.largeFarmUnlocked(game))return '<p>先养出一只青年禽，并给农田施过一次堆肥。两项都完成后可建造松林大农场。</p>'+
+    row('青年禽',large.hasRaisedPoultry(game)?'已完成':'继续照料幼禽',action('查看孵化间','openNursery'))+
+    row('首次施肥',game.compost?.applied?'已完成':'需给一块已播种的田施用堆肥',action('查看堆肥','openCompost'));
+  if(!large.largeFarmBuilt(game)){
+    const paid=game.largeFarm.deposit,balance=large.largeFarmCost-paid;
+    return '<p>完工后开放两块饲料田，鸡舍、鸭栏和鹅苑均扩至 8 位，磨坊可以批量加工禽粮。</p>'+
+      row('松林大农场',(paid?'已付 '+paid+' · 尾款 ':'造价 ')+balance+' 金币',
+        action(paid?'付尾款建成':'建造大农场','buildLargeFarm',{disabled:game.coins<balance,primary:true}))+
+      (paid?'':stack(action('先付 260 金币订金','buildLargeFarm',{value:'deposit',disabled:game.coins<260})));
+  }
+  return '<p>两块饲料田已开放，三处禽舍各容 8 只。饲料田沿用原有作物和季节规则。</p>'+
+    F.farmPlots.filter(plot=>plot.largeFarm).map(plot=>row(plot.name,fieldStatus(game,plot),
+      action('查看田块','openField',{value:plot.id}))).join('')+
+    batchFeedPanel(game,ui)+winterSupplyPanel(game,ui);
+}
+
 export function compostPanel(game,{row,action,stack}){
   if(!compost.compostUnlocked(game))return '<p>建成松林孵化间后，可以把鸡舍换下的铺料做成堆肥。</p>';
   const {litter,stock,readyDay}=game.compost;
@@ -105,7 +154,7 @@ export function chickenPanel(game,ui,{remote=false}={}){
   }
   const accessible=!remote&&poultry.nearCoop(game);
   const state=poultry.chickensOutside(game)?'在围场活动':'在棚内休息';
-  return '<p>'+N.flockUsed(game,'chicken')+' / '+poultry.coopCapacity+' 个鸡位（含预留） · 鸡群'+state+'。喂食、饮水和干铺料齐备后，下一次日结产蛋。</p>'+
+  return '<p>'+N.flockUsed(game,'chicken')+' / '+N.flockCapacity(game,'chicken')+' 个鸡位（含预留） · 鸡群'+state+'。喂食、饮水和干铺料齐备后，下一次日结产蛋。</p>'+
     (accessible?'':stack(action('前往松林鸡舍','walkCoop',{primary:true})))+
     row('禽粮','库存 '+flock.feed+' 份 · '+(flock.fed?'今天已喂':'今天未喂'),action(flock.fed?'已喂食':'喂禽粮','chickenCare',{value:'feed',disabled:!accessible||flock.fed||flock.feed<N.flockFeedCost(game,'chicken')}))+
     row('饮水',flock.watered?'水盆已添满':'今天还没添水',action('添水','chickenCare',{value:'water',disabled:!accessible||flock.watered}))+
@@ -141,7 +190,7 @@ export function duckPanel(game,ui,{remote=false}={}){
   const state=ducks.ducksOutside(game)?'在围场活动':'在棚内休息';
   const dirty=flock.dirt>ducks.pondMaxDirt;
   const feed=game.chickens.feed,feedCost=N.flockFeedCost(game,'duck');
-  return '<p>'+N.flockUsed(game,'duck')+' / '+ducks.duckCapacity+' 个鸭位（含预留） · 鸭群'+state+'。禽粮充足、水位至少 '+ducks.pondMinWater+'% 且池水干净，日结才记作合格照料。</p>'+
+  return '<p>'+N.flockUsed(game,'duck')+' / '+N.flockCapacity(game,'duck')+' 个鸭位（含预留） · 鸭群'+state+'。禽粮充足、水位至少 '+ducks.pondMinWater+'% 且池水干净，日结才记作合格照料。</p>'+
     (accessible?'':stack(action('前往溪边鸭栏','walkDuckYard',{primary:true})))+
     row('禽粮','共用库存 '+feed+' 份 · '+(flock.fed?'今天已喂':'今天未喂'),
       action(flock.fed?'已喂食':'喂禽粮','duckCare',{value:'feed',disabled:!accessible||flock.fed||feed<feedCost}))+
@@ -184,7 +233,7 @@ export function goosePanel(game,ui,{remote=false}={}){
   const due=geese.geeseDue(game);
   const checked=flock.countedDay===game.day;
   const feed=game.chickens.feed,feedCost=N.flockFeedCost(game,'goose');
-  return '<p>'+N.flockUsed(game,'goose')+' / '+geese.gooseCapacity+' 个鹅位（含预留） · '+(flock.door?'鹅群在围场活动':'母鹅在栏内休息')+'。</p>'+
+  return '<p>'+N.flockUsed(game,'goose')+' / '+N.flockCapacity(game,'goose')+' 个鹅位（含预留） · '+(flock.door?'鹅群在围场活动':'母鹅在栏内休息')+'。</p>'+
     (accessible?'':stack(action('前往林缘鹅苑','walkGooseYard',{primary:true})))+
     (alert?'<div class="event"><strong>鹅鸣提醒 · 林边有动静</strong><p>先关好栏门，再点灯查看围栏。</p>'+
       stack(action(alert.lit?'灯已点亮':'点亮鹅苑的灯','gooseCare',{value:'light',disabled:!accessible||alert.lit}),
@@ -232,7 +281,7 @@ export function nurseryPanel(game,ui,{remote=false}={}){
     Object.entries(N.poultrySpecies).map(([kind,species])=>{
       const reason=N.placementReason(game,kind);
       return row('受精'+species.name+'蛋',
-        '库存 '+data.eggs[kind]+' 枚 · '+species.name+'栏 '+N.flockUsed(game,kind)+' / '+species.capacity+
+        '库存 '+data.eggs[kind]+' 枚 · '+species.name+'栏 '+N.flockUsed(game,kind)+' / '+N.flockCapacity(game,kind)+
         ' 位 · 孵化 '+species.hatch+' 天 · 育幼 '+species.young+' 天'+(reason?' · '+reason:''),
         action('放入'+species.name+'蛋','setFertileEgg',{value:kind,disabled:!accessible||!!reason}));
     }).join('')+
@@ -250,14 +299,14 @@ export function nurseryPanel(game,ui,{remote=false}={}){
 export function shopPanel(game,tab,ui,indoors=false,greeting=''){
   const {row,action,stack}=ui;
   if(game.rank<6)return '<p>溪谷商店在牧场 6 级开放。</p>';
-  const atDoor=F.nearShop(game);
+  const atDoor=F.nearShop(game),showSupply=game.free||large.largeFarmBuilt(game);
   if(!indoors)return '<p>商店在西岸磨坊往西，过木桥后沿路就到。阿棠在店里卖种子、收作物，也帮忙联系工人。</p>'+
     stack(action('返回农田','openFarm'),atDoor?action('进入商店','enterShop',{primary:true}):action('走到店门','walkShop',{primary:true}));
   const top='<p id="counter-greeting" class="counter-greeting"><strong>阿棠</strong>　'+greeting+'</p>'+
     '<p class="counter-balance">持有 <strong>'+game.coins+'</strong> 金币</p>'+
-    '<div class="section-switch" data-supply="'+game.free+'" aria-label="商店柜台">'+Object.entries(shopLabels).filter(([id])=>id!=='supply'||game.free).map(([id,name])=>
+    '<div class="section-switch" data-supply="'+showSupply+'" aria-label="商店柜台">'+Object.entries(shopLabels).filter(([id])=>id!=='supply'||showSupply).map(([id,name])=>
       '<button type="button" data-action="shopTab" data-value="'+id+'" aria-pressed="'+(tab===id)+'">'+name+'</button>').join('')+'</div>';
-  if(tab==='supply'&&game.free)return top+supplyPanel(game,ui,true);
+  if(tab==='supply'&&showSupply)return top+winterSupplyPanel(game,ui,true)+supplyPanel(game,ui,true);
   if(tab==='buy')return top+fertileEggRows(game,ui,atDoor)+(poultry.coopBuilt(game)?row('基础禽粮','库存 '+game.chickens.feed+' 份 · '+poultry.feedPrice+' 金币 / 份',
     action('买禽粮','buyChickenFeed',{disabled:!atDoor||game.coins<poultry.feedPrice})): '')+F.cropEntries.map(([id,crop])=>{
     const reason=F.cropAccess(game,id);

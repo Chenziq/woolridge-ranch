@@ -1,17 +1,18 @@
-import {birdsIn,nurseryBuilt,nurserySite,nurseryUnlocked,settledBirds} from './nursery.mjs?v=0.6.4';
-import {gooseYard,gooseYardBuilt,gooseYardUnlocked,geeseOutside,gooseAlert,gooseCount} from './geese.mjs?v=0.6.4';
-import {duckYard,duckYardBuilt,duckYardUnlocked,ducksOutside,duckCount,pondMinWater,pondMaxDirt} from './ducks.mjs?v=0.6.4';
-import {coop,coopBuilt,coopUnlocked,chickensOutside,henCount} from './chickens.mjs?v=0.6.4';
+import {largeFarmBuilt} from './large-farm.mjs';
+import {birdsIn,nurseryBuilt,nurserySite,nurseryUnlocked,settledBirds} from './nursery.mjs?v=0.6.5';
+import {gooseYard,gooseYardBuilt,gooseYardUnlocked,geeseOutside,gooseAlert,gooseCount} from './geese.mjs?v=0.6.5';
+import {duckYard,duckYardBuilt,duckYardUnlocked,ducksOutside,duckCount,pondMinWater,pondMaxDirt} from './ducks.mjs?v=0.6.5';
+import {coop,coopBuilt,coopUnlocked,chickensOutside,henCount} from './chickens.mjs?v=0.6.5';
 import * as T from './vendor/three.module.js';
 import {createSheep,poseSheep} from './sheep-model.mjs';
 import {createSheepdog,createShepherd,poseSheepdog,poseShepherd} from './ranch-characters.mjs';
 import {createWeatherView,weatherLook} from './weather-view.mjs';
 import {createPastureVisuals,createWildGrassVisuals} from './pasture-visuals.mjs';
 import {pastureDistance} from './pasture-growth.mjs';
-import {river,seasons,weather,mapBounds,facilities,kennel,grazingPlots,waterPoints,ranchWaterPoints,findWaterPoint,waterOpen,lands,landOpen,regionAt,landLimits,track,meadowGround,terrainPoint as chart,mushroomPlots,mushroomsRipe,watchLampOn,dogWatching} from './game.mjs?v=0.6.4';
-import {crops,farmPlots,shop,isRipe,fieldMoisture} from './farming.mjs?v=0.6.4';
+import {river,seasons,weather,mapBounds,facilities,kennel,grazingPlots,waterPoints,ranchWaterPoints,findWaterPoint,waterOpen,lands,landOpen,regionAt,landLimits,track,meadowGround,terrainPoint as chart,mushroomPlots,mushroomsRipe,watchLampOn,dogWatching} from './game.mjs?v=0.6.5';
+import {crops,farmPlots,shop,isRipe,fieldMoisture} from './farming.mjs?v=0.6.5';
 import {enclosureLayouts,mainGate,sideGate} from './enclosure.mjs';
-import {workersPresent} from './workers.mjs?v=0.6.4';
+import {workersPresent} from './workers.mjs?v=0.6.5';
 import {patrolSitePending,patrolSites} from './patrol.mjs';
 import {currentWeather,ranchLight} from './daylight.mjs';
 
@@ -259,6 +260,16 @@ function millModel(g){
   sails.rotation.z=.48;
   return sails;
 }
+function expandablePoultryFence(house,x,z,halfX,halfZ){
+  const narrow=new T.Group(),wide=new T.Group();
+  house.add(narrow,wide);
+  const edge=x-halfX,extension=edge-2.6;
+  fence(narrow,[edge,z-halfZ],[edge,z+halfZ]);
+  fence(wide,[extension,z-halfZ],[extension,z+halfZ]);
+  for(const side of [-1,1])fence(wide,[extension,z+side*halfZ],[edge,z+side*halfZ]);
+  return game=>{wide.visible=largeFarmBuilt(game);narrow.visible=!wide.visible;};
+}
+
 function buildChickenCoop(parent){
   const site=new T.Group(),house=new T.Group(),sign=new T.Group();
   parent.add(site);site.add(house,sign);
@@ -281,8 +292,9 @@ function buildChickenCoop(parent){
     end.rotation.z=-side*.30;
   }
   box(house,trim,x,ground+2.10,z+1.28,.15,.13,2.55);
+  const drawFence=expandablePoultryFence(house,x,z,halfX,halfZ);
+  fence(house,[x+halfX,z-halfZ],[x+halfX,z+halfZ]);
   for(const side of [-1,1]){
-    fence(house,[x+side*halfX,z-halfZ],[x+side*halfX,z+halfZ]);
     fence(house,[x+side*halfX,z-halfZ],[x+side*.93,z-halfZ]);
   }
   fence(house,[x-halfX,z+halfZ],[x+halfX,z+halfZ]);
@@ -309,6 +321,7 @@ function buildChickenCoop(parent){
     return {bird,head,feet};
   });
   return (game,time)=>{
+    drawFence(game);
     site.visible=coopUnlocked(game);
     const built=coopBuilt(game);
     house.visible=built;
@@ -344,8 +357,9 @@ function buildDuckYardView(parent){
   box(house,darkWood,shelterX+.12,shelterY+.37,shelterZ+.81,.83,.74,.09);
   box(house,trim,shelterX+.12,shelterY+.11,shelterZ+1.03,.92,.13,.44);
   box(house,turquoise,shelterX,shelterY+1.14,shelterZ,2.15,.16,1.84).rotation.x=.14;
+  const drawFence=expandablePoultryFence(house,x,z,halfX,halfZ);
+  fence(house,[x+halfX,z-halfZ],[x+halfX,z+halfZ]);
   for(const side of [-1,1]){
-    fence(house,[x+side*halfX,z-halfZ],[x+side*halfX,z+halfZ]);
     fence(house,[x+side*halfX,z+halfZ],[x+side*1.05,z+halfZ]);
   }
   fence(house,[x-halfX,z-halfZ],[x+halfX,z-halfZ]);
@@ -373,6 +387,7 @@ function buildDuckYardView(parent){
     return {bird,head,feet};
   });
   return (game,time)=>{
+    drawFence(game);
     yard.visible=duckYardUnlocked(game);
     house.visible=duckYardBuilt(game);
     if(!house.visible)return;
@@ -408,8 +423,9 @@ function buildGooseYardView(parent){
   box(sign,pineGreen,door.x,signY+.86,door.z,.9,.52,.12);
   puff(sign,pale,door.x,signY+.87,door.z+.07,.19,.11,.024);
   puff(sign,pale,door.x+.085,signY+.96,door.z+.07,.066,.122,.023);
+  const drawFence=expandablePoultryFence(house,x,z,halfX,halfZ);
+  fence(house,[x+halfX,z-halfZ],[x+halfX,z+halfZ]);
   for(const side of [-1,1]){
-    fence(house,[x+side*halfX,z-halfZ],[x+side*halfX,z+halfZ]);
     fence(house,[x+side*halfX,z-halfZ],[x+side*1.13,z-halfZ]);
   }
   fence(house,[x-halfX,z+halfZ],[x+halfX,z+halfZ]);
@@ -447,6 +463,7 @@ function buildGooseYardView(parent){
     return {bird,head,jaw,feet,positioned:false};
   });
   return (game,time,dt)=>{
+    drawFence(game);
     yard.visible=gooseYardUnlocked(game);
     house.visible=gooseYardBuilt(game);
     if(!house.visible)return;
@@ -511,8 +528,7 @@ function buildNurseryView(parent){
   }
   const chicks=[smallBird(),smallBird()];
   const families=[['chicken',coop],['duck',duckYard],['goose',gooseYard]].map(([kind,place])=>{
-    const birds=[smallBird(),smallBird()];
-    for(const pose of birds)parent.add(pose.bird);
+    const birds=[];
     return {kind,place,birds};
   });
   function poseBird(pose,data,px,pz,scale,time){
@@ -534,7 +550,11 @@ function buildNurseryView(parent){
     chicks.forEach((pose,i)=>poseBird(pose,young[i],x-.64+i*1.19,z-1.9,.82,time));
     for(const {kind,place,birds} of families){
       const flock=settledBirds(game,kind);
-      birds.forEach((pose,i)=>poseBird(pose,flock[i],place.x-1.8+i*.80,place.z-.97,
+      while(birds.length<flock.length){
+        const pose=smallBird();
+        parent.add(pose.bird);birds.push(pose);
+      }
+      birds.forEach((pose,i)=>poseBird(pose,flock[i],place.x-1.8+(largeFarmBuilt(game)?-(i%3)*.86:i*.80),place.z-.97+Math.floor(i/3)*1.16,
         flock[i]?.stage==='adult'?1.3:1.04,time));
     }
   };
@@ -744,7 +764,7 @@ function fieldModels(g){
     group.add(foliage,heads);
     let previous='';
     return game=>{
-      group.visible=game.rank>=6&&landOpen(game,plot.land);
+      group.visible=game.rank>=6&&landOpen(game,plot.land)&&(!plot.largeFarm||largeFarmBuilt(game));
       if(!group.visible)return;
       const field=game.farm.fields[plot.id],crop=field?.crop,ripe=isRipe(field);
       const moisture=field?fieldMoisture(game,field):0;
@@ -1342,7 +1362,7 @@ export function createWorld(canvas){
       const x=hit.point.x,z=hit.point.z;
       if(groundOnly)return {x,z};
       const well=ranchWaterPoints(game).find(point=>waterOpen(game,point)&&Math.abs(x-point.tankX)<1.65&&Math.abs(z-point.tankZ)<.85);
-      const field=game.rank>=6&&farmPlots.find(plot=>landOpen(game,plot.land)&&Math.abs(x-plot.x)<plot.halfX&&Math.abs(z-plot.z)<plot.halfZ);
+      const field=game.rank>=6&&farmPlots.find(plot=>landOpen(game,plot.land)&&(!plot.largeFarm||largeFarmBuilt(game))&&Math.abs(x-plot.x)<plot.halfX&&Math.abs(z-plot.z)<plot.halfZ);
       return {x,z,water:well?.id,field:field?.id};
     }
     return null;

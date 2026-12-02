@@ -1,5 +1,5 @@
-import {canLetOut,payPoultryConstruction} from './chickens.mjs?v=0.6.4';
-import {duckYardBuilt,duckYardUnlocked} from './ducks.mjs?v=0.6.4';
+import {canLetOut,payPoultryConstruction} from './chickens.mjs?v=0.6.5';
+import {duckYardBuilt,duckYardUnlocked} from './ducks.mjs?v=0.6.5';
 import {dayStart,duskStart,isNight,ranchMinute} from './daylight.mjs';
 import {nearShop} from './farming.mjs';
 
