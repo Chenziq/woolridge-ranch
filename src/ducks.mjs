@@ -1,4 +1,4 @@
-import {canLetOut,coopBuilt,coopUnlocked,payPoultryConstruction} from './chickens.mjs?v=0.6.3';
+import {canLetOut,coopBuilt,coopUnlocked,payPoultryConstruction} from './chickens.mjs?v=0.6.4';
 import {nearShop} from './farming.mjs';
 import {rainedToday} from './daylight.mjs';
 
@@ -7,7 +7,7 @@ export const duckCount=2,duckCapacity=4,duckOrderCount=4,duckOrderReward=60,duck
 export const pondMinWater=50,pondMaxDirt=1;
 export const duckYardUnlocked=game=>coopUnlocked(game)&&coopBuilt(game)&&game.chickens.orderDone;
 export const duckYardBuilt=game=>Boolean(game.ducks?.built);
-export const nearDuckYard=game=>Math.hypot(game.player.x-duckYard.door.x,game.player.z-duckYard.door.z)<=4;
+export const nearDuckYard=(game,actor=game.player)=>Math.hypot(actor.x-duckYard.door.x,actor.z-duckYard.door.z)<=4;
 export const ducksOutside=game=>duckYardBuilt(game)&&game.ducks.door&&canLetOut(game);
 export const pondReady=game=>game.ducks.water>=pondMinWater&&game.ducks.dirt<=pondMaxDirt;
 export function initializeDucks(game){
@@ -19,8 +19,8 @@ export function buildDuckYard(game,installment=false){
   if(ducks.built)game.chickens.feed+=3;
   return true;
 }
-export function careForDucks(game,action,feedCost=1){
-  if(!duckYardBuilt(game)||!nearDuckYard(game))return '';
+export function careForDucks(game,action,feedCost=1,actor=game.player){
+  if(!duckYardBuilt(game)||!nearDuckYard(game,actor))return '';
   const ducks=game.ducks;
   switch(action){
     case 'feed':

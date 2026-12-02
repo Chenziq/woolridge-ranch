@@ -1,14 +1,15 @@
+import {finishCompost,initializeCompost} from './compost.mjs';
 import {finishNurseryDay,flockAdults,initializeNursery,nurseryBuilt,nurserySite,poultrySpecies} from './nursery.mjs';
-import {checkGooseNight,finishGooseDay,gooseAlert,gooseYard,gooseYardBuilt,initializeGeese} from './geese.mjs?v=0.6.3';
-import {duckYard,duckYardBuilt,finishDuckDay,initializeDucks} from './ducks.mjs?v=0.6.3';
-import {coop,coopBuilt,finishChickenDay,initializeChickens} from './chickens.mjs?v=0.6.3';
+import {checkGooseNight,finishGooseDay,gooseAlert,gooseYard,gooseYardBuilt,initializeGeese} from './geese.mjs?v=0.6.4';
+import {duckYard,duckYardBuilt,finishDuckDay,initializeDucks} from './ducks.mjs?v=0.6.4';
+import {coop,coopBuilt,finishChickenDay,initializeChickens} from './chickens.mjs?v=0.6.4';
 import {profile,ready} from './campaign.mjs';
 import {markGrazing,pastureDistance,pastureGridSize,recoverGrazing} from './pasture-growth.mjs';
 import {advanceWildGrowth,biteWildGrass,createWildGrassLayout,finishWildGrassDay} from './wild-grass.mjs';
 import {sheepBodyReach,sheepFootprint} from './sheep-body.mjs';
-import {advanceFields,giveStarterSeed,initializeFarm,pinCropOrder,shop,farmPlots,cropStock,useCropStock} from './farming.mjs';
+import {advanceFields,giveStarterSeed,initializeFarm,pinCropOrder,shop,farmPlots,cropStock,useCropStock} from './farming.mjs?v=0.6.4';
 import {capacityBonus,enclosureLayouts,finishExpansion,gateFor,initializeEnclosure,insidePen,openPenGates,penBounds,restInPen} from './enclosure.mjs';
-import {nextWorkerDay,outstandingShifts,stepWorkers,takeoverWorker,workerSheepDirective,workerWorking} from './workers.mjs';
+import {nextWorkerDay,outstandingShifts,stepWorkers,takeoverWorker,workerSheepDirective,workerWorking} from './workers.mjs?v=0.6.4';
 import {startRainPatrol} from './patrol.mjs';
 import {advanceRanchClock,currentWeather,dayEnd,dayStart,duskStart,formatRanchTime,isNight,migrateRanchClock,overnightWeather,ranchLight,ranchMinute,rainedToday,wolfCheckTime} from './daylight.mjs';
 export const seasons = [
@@ -228,6 +229,7 @@ export function newGame(){
   initializeDucks(game);
   initializeGeese(game);
   initializeNursery(game);
+  initializeCompost(game);
   initializeFarm(game);
   initializeEnclosure(game);
   return game;
@@ -265,6 +267,7 @@ export function upgradeSave(game){
   initializeDucks(game);
   initializeGeese(game);
   initializeNursery(game);
+  initializeCompost(game);
   initializeFarm(game);
   initializeEnclosure(game);
   giveStarterSeed(game);
@@ -960,6 +963,7 @@ export function evening(game,{automatic=false}={}){
   if(game.season!==next.season)game.soilDryness=0;
   Object.assign(game,next);
   game.day++;game.task.days++;
+  if(finishCompost(game))recordDiary(game,'堆肥已熟成，获得 1 份，可在农田施用');
   pinCropOrder(game);
   game.weather=weatherAtDawn(game);
   const completed=finishExpansion(game);
@@ -1207,7 +1211,7 @@ export function step(game,dt,direction={x:0,z:0}){
   }
   const walking=!!(direction.x||direction.z);
   const workers=game.farm.workers;
-  const nav=workers.pasture||workers.farm?workerNavigation(game,pace):null;
+  const nav=workers.pasture||workers.farm||workers.poultry?workerNavigation(game,pace):null;
   if(nav)stepWorkers(game,nav,dt,note=>recordDiary(game,note));
   const visible=sheep.filter(s=>!s.missing);
   const active=visible.filter(s=>!s.home);

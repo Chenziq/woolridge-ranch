@@ -1,3 +1,4 @@
+import {collectLitter} from './compost.mjs';
 // The reserved site sits on the east approach to the southern bridge.
 import {cropStock,nearShop,useCropStock} from './farming.mjs';
 import {currentWeather,duskStart,ranchMinute} from './daylight.mjs';
@@ -5,7 +6,7 @@ import {currentWeather,duskStart,ranchMinute} from './daylight.mjs';
 export const coop={name:'松林鸡舍',x:2.7,z:38,halfX:3.1,halfZ:2.6,door:{x:2.7,z:34.6},cost:180};
 export const henCount=2,coopCapacity=4,eggOrderCount=4,eggOrderReward=34,feedPrice=6,eggPrice=7;
 export const coopUnlocked=game=>Boolean(game.land?.pines);
-export const nearCoop=game=>Math.hypot(game.player.x-coop.door.x,game.player.z-coop.door.z)<=4;
+export const nearCoop=(game,actor=game.player)=>Math.hypot(actor.x-coop.door.x,actor.z-coop.door.z)<=4;
 export const coopBuilt=game=>Boolean(game.chickens?.built);
 export function initializeChickens(game){
   game.chickens??={built:false,deposit:0,feed:0,eggs:0,nest:0,careDays:0,bedding:0,fed:false,watered:false,door:false,orderDone:false};
@@ -30,8 +31,8 @@ export const canLetOut=game=>ranchMinute(game)>=8*60&&ranchMinute(game)<duskStar
 export const chickensOutside=game=>coopBuilt(game)&&game.chickens.door&&canLetOut(game);
 export const eggOrderReady=game=>coopBuilt(game)&&!game.chickens.orderDone&&game.chickens.careDays>=2&&game.chickens.eggs>=eggOrderCount;
 
-export function careForChickens(game,action,feedCost=1){
-  if(!coopBuilt(game)||!nearCoop(game))return '';
+export function careForChickens(game,action,feedCost=1,actor=game.player){
+  if(!coopBuilt(game)||!nearCoop(game,actor))return '';
   const flock=game.chickens;
   switch(action){
     case 'feed':
@@ -43,7 +44,10 @@ export function careForChickens(game,action,feedCost=1){
       flock.watered=true;return '给鸡舍添满了水。';
     case 'clean':
       if(!flock.bedding)return '';
-      flock.bedding=0;return '换好了干铺料。';
+      const litter=flock.bedding;
+      collectLitter(game,litter);
+      flock.bedding=0;
+      return '换好了干铺料。'+(game.nursery?.built?'收集了 '+litter+' 份旧铺料。':'');
     case 'door':
       if(!flock.door&&!canLetOut(game))return '';
       flock.door=!flock.door;return flock.door?'打开了鸡栏门，母鸡在围场活动。':'清点完毕，两只母鸡已回棚。';

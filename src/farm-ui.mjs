@@ -1,9 +1,10 @@
-import * as N from './nursery.mjs';
-import * as geese from './geese.mjs?v=0.6.3';
-import * as ducks from './ducks.mjs?v=0.6.3';
-import * as poultry from './chickens.mjs?v=0.6.3';
-import * as F from './farming.mjs';
-import * as W from './workers.mjs';
+import * as compost from './compost.mjs';
+import * as N from './nursery.mjs?v=0.6.4';
+import * as geese from './geese.mjs?v=0.6.4';
+import * as ducks from './ducks.mjs?v=0.6.4';
+import * as poultry from './chickens.mjs?v=0.6.4';
+import * as F from './farming.mjs?v=0.6.4';
+import * as W from './workers.mjs?v=0.6.4';
 import * as E from './enclosure.mjs';
 import {supplyPlan,supplyStages} from './supply.mjs';
 
@@ -27,7 +28,7 @@ export function farmPanel(game,selected,ui){
   const {row,stack,action}=ui;
   if(!selected){
     return '<p>四季农田 · 谷仓作物 '+F.cropStock(game)+' / '+F.cropCapacity(game)+' 份</p>'+
-      stack(action('溪谷商店','openShop',{primary:true}),action('雇工排班','openCrew'))+
+      stack(action('溪谷商店','openShop',{primary:true}),action('雇工排班','openCrew'),...(compost.compostUnlocked(game)?[action('堆肥','openCompost')]:[]))+
       (!game.built.barn?row('农田','牧场 6 级启用谷仓后，领取第一包玉米种子和免费开垦额度。',action('查看谷仓','diaryChapter',{value:2})):
         F.farmPlots.map(plot=>row(plot.name,F.farmAccess(game,plot)||fieldStatus(game,plot),action('查看','openField',{value:plot.id}))).join(''))+
       (game.built.barn?row('谷仓库位',F.warehouseReason(game)||'将作物库位扩至 48。',action('扩建 · 140','expandWarehouse',{disabled:!!F.warehouseReason(game)})):'');
@@ -51,7 +52,7 @@ export function farmPanel(game,selected,ui){
     }).join('');
   }
   const crop=F.crops[field.crop],ripe=F.isRipe(field);
-  const description=ripe?'预计收获 '+(crop.yield-field.loss)+' 份，采收后入谷仓。':
+  const description=ripe?'预计收获 '+(F.harvestQuantity(field))+' 份，采收后入谷仓。':
     field.covered?'首轮教学有育苗罩，可跨季生长。':
       crop.seasons.includes(game.season)?'水分充足时，日结推进 1 个生长日。':'当前季节暂停生长。';
   const status=ripe?F.fieldActionReason(game,selected.id,'harvest'):F.fieldActionReason(game,selected.id,'water');
@@ -59,6 +60,9 @@ export function farmPanel(game,selected,ui){
     '<dl class="farm-readings">'+fieldReading('生长',field.growth+' / '+crop.days+' 天')+
     fieldReading('土壤水分',F.fieldMoisture(game,field)+' / 2')+fieldReading('预计减产',field.loss+' 份')+'</dl>'+
     '<p>'+description+(status?' '+status:'')+'</p>'+stack(ripe?doField('收获入仓','harvest',true):doField('浇水','water',true))+
+    (compost.compostUnlocked(game)?row('堆肥',field.composted?'本茬已施肥 · 收成 +1':
+      '库存 '+game.compost.stock+' 份 · 播种后每茬限施一次，收成 +1',
+      doField(field.composted?'已施堆肥':'施堆肥','compost')):'')+
     '<details class="settings-section"><summary>清理作物</summary><p>清理会失去地里的'+crop.name+'和已投入的种子。</p>'+doField('确认清理','clear')+'</details>';
 }
 
@@ -68,6 +72,16 @@ function tradeForm(mode,id,count,rate,disabled){
     '<label>数量 <input name="quantity" type="number" min="1" max="'+Math.max(1,count)+'" value="1" required inputmode="numeric"'+(disabled?' disabled':'')+'></label>'+
     '<output aria-live="polite">'+rate+' 金币</output>'+button(mode==='buy'?'购买':'出售',disabled)+'</form>';
 }
+export function compostPanel(game,{row,action,stack}){
+  if(!compost.compostUnlocked(game))return '<p>建成松林孵化间后，可以把鸡舍换下的铺料做成堆肥。</p>';
+  const {litter,stock,readyDay}=game.compost;
+  return '<p>去松林鸡舍更换旧铺料。每 3 份旧铺料堆放 2 个经营日，熟成后自动入库。</p>'+
+    row('堆肥箱','旧铺料 '+litter+' 份 · '+(readyDay===null?'当前没有熟成中的堆肥':'熟成中 · 第 '+readyDay+' 天可用'),
+      action('开始堆肥','startCompost',{disabled:readyDay!==null||litter<compost.compostMaterials,primary:true}))+
+    row('成品堆肥','库存 '+stock+' 份 · 在生长中的作物上施用，收成加 1 份。')+
+    stack(action('查看鸡舍','openCoop'),action('查看农田','openFarm'));
+}
+
 export function chickenOrderRow(game,{row,action},indoors=false){
   const flock=game.chickens;
   if(!poultry.coopBuilt(game))return '';
@@ -355,7 +369,7 @@ export function supplyPanel(game,{action},indoors=false){
     '</section>';
 }
 
-const workerPhases={idle:'等待排班',scheduled:'待出发',gather:'集合羊群',pasture:'前往草场',graze:'正在放牧',water:'前往水槽',drink:'羊群饮水',return:'正在归圈',field:'前往田块',working:'正在田里工作',done:'完成',blocked:'已暂停'};
+const workerPhases={idle:'等待排班',scheduled:'待出发',gather:'集合羊群',pasture:'前往草场',graze:'正在放牧',water:'前往水槽',drink:'羊群饮水',return:'正在归圈',field:'前往田块',working:'正在田里工作',poultryTravel:'巡回禽栏',poultryDusk:'等待黄昏清点',done:'完成',blocked:'已暂停'};
 export function workerStatus(game,worker){
   if(worker.start>game.day)return '第 '+worker.start+' 天报到'+(worker.plan?' · 任务已安排':'');
   return (workerPhases[worker.phase]||'等待排班')+(worker.reason?' · '+worker.reason:'');
@@ -369,6 +383,7 @@ export function crewPanel(game,ui,world){
   return stack(action('到商店雇工','hireTab'))+summary+workers.map(w=>{
     const role=w.role;
     const schedule=w.plan?(role==='pasture'?w.plan.ids.length+' 只羊 · '+world.grazingPlots[w.plan.plot]?.name:
+      role==='poultry'?w.plan.yards.map(id=>W.poultryYards[id].site.name).join('、')+' · '+w.plan.tasks.map(id=>W.poultryTasks[id]).join('、'):
       w.plan.fields.map(id=>F.farmPlot(id)?.name).join('、')+' · '+W.workerTasks[w.plan.action]):'尚未安排任务';
     const controls=stack(action('接手任务','takeoverWorker',{value:role,disabled:!w.plan}),
       action(w.paid===game.day?'结束合同':'取消合同','cancelWorker',{value:role}));
@@ -385,6 +400,15 @@ export function crewPanel(game,ui,world){
       return top+'<fieldset><legend>羊群（最多 4 只）</legend><div class="ranch-checks">'+checkboxes+'</div></fieldset>'+
         '<label>草场 <select name="pasture">'+fieldOptions+'</select></label>'+
         '<label>饮水 <select name="water">'+option('','自行就近饮水')+waterOptions+'</select></label>'+start+button('安排放牧',!flock.length)+'</form>';
+    }
+    if(role==='poultry'){
+      const checkboxes=(entries,name,selected)=>entries.map(([id,label])=>
+        '<label class="ranch-check"><input type="checkbox" name="'+name+'" value="'+id+'"'+(selected?.includes(id)!==false?' checked':'')+'> '+label+'</label>').join('');
+      const yards=Object.entries(W.poultryYards).filter(([,yard])=>yard.built(game)).map(([id,yard])=>[id,yard.site.name]);
+      return top+'<fieldset><legend>巡回禽栏</legend><div class="ranch-checks">'+checkboxes(yards,'yard',w.plan?.yards)+'</div></fieldset>'+
+        '<fieldset><legend>工作内容</legend><div class="ranch-checks">'+checkboxes(Object.entries(W.poultryTasks),'poultry-task',w.plan?.tasks)+'</div></fieldset>'+
+        '<label>至少保留禽粮 <input name="reserve" type="number" min="0" max="99" required value="'+(w.plan?.reserve??0)+'"></label>'+
+        start+button('安排禽务',!yards.length)+'</form>';
     }
     const fieldOptions=F.farmPlots.filter(p=>!F.farmAccess(game,p)).map(p=>option(p.id,p.name)).join('');
     const cropOptions=F.cropEntries.filter(([id])=>!F.cropAccess(game,id)).map(([id,crop])=>option(id,crop.name+' · '+game.farm.seeds[id]+' 包')).join('');

@@ -1,3 +1,4 @@
+import {compostUnlocked} from './compost.mjs';
 import {rainedToday} from './daylight.mjs';
 export const shop={name:'溪谷商店',x:-36.5,z:-6,halfX:3.2,halfZ:2.3,door:{x:-36.5,z:-2.4}};
 export const nearShop=game=>Math.hypot(game.player.x-shop.door.x,game.player.z-shop.door.z)<=4.4;
@@ -14,7 +15,7 @@ export const crops={
 };
 export const cropEntries=Object.entries(crops);
 export const farmPlot=id=>farmPlots.find(plot=>plot.id===id);
-const blankField=()=>({crop:null,growth:0,moisture:0,dryDays:0,loss:0,covered:false});
+const blankField=()=>({crop:null,growth:0,moisture:0,dryDays:0,loss:0,covered:false,composted:false});
 
 export function initializeFarm(game){
   game.farm??={
@@ -67,6 +68,7 @@ export function buySeeds(game,id,count){
 export const cropStock=(game,id)=>game.farm.batches.reduce((sum,batch)=>sum+(!id||batch.crop===id?batch.remaining:0),0);
 export const cropCapacity=game=>game.farm.warehouse?48:24;
 export const fieldCost=(game,plot)=>!plot.land&&!game.farm.firstPlot?0:plot.cost;
+export const harvestQuantity=field=>Math.max(1,crops[field.crop].yield-field.loss)+Number(Boolean(field.composted));
 export const isRipe=field=>Boolean(field?.crop&&field.growth>=crops[field.crop].days);
 export const fieldMoisture=(game,field)=>rainedToday(game)&&field.crop?2:field.moisture;
 const firstLesson=(game,id)=>id!=='wheat'&&!game.farm.manualHarvests[id];
@@ -91,10 +93,16 @@ export function fieldActionReason(game,id,action,cropId,worker){
       !canSowSeason(game,cropId)?'当前季节不适合播种。':'');
   }
   if(!field.crop)return '地里还没有作物。';
+  if(action==='compost'){
+    if(!compostUnlocked(game))return '先建成松林孵化间。';
+    if(field.composted)return '这茬作物已经施过堆肥。';
+    if(isRipe(field))return '作物已成熟，下茬可以施肥。';
+    return game.compost.stock>0?'':'堆肥库存不足。';
+  }
   if(action==='water')return isRipe(field)?'作物已成熟，可以收获。':fieldMoisture(game,field)>=2?'土壤水分充足。':'';
   if(action==='harvest'){
     if(!isRipe(field))return '作物还未成熟。';
-    return cropStock(game)+Math.max(1,crops[field.crop].yield-field.loss)>cropCapacity(game)?'谷仓已满，请先出售或加工。':'';
+    return cropStock(game)+harvestQuantity(field)>cropCapacity(game)?'谷仓已满，请先出售或加工。':'';
   }
   return action==='clear'?'':'请选择农事操作。';
 }
@@ -114,10 +122,13 @@ export function performFieldAction(game,id,action,cropId,{worker,record}={}){
     Object.assign(field,blankField(),{crop:cropId,covered:firstLesson(game,cropId)});
   }else if(action==='water'){
     field.moisture=2;
+  }else if(action==='compost'){
+    game.compost.stock--;game.compost.applied=true;field.composted=true;
+    record?.('给'+plot.name+'施了堆肥，预计收成增加 1 份。');
   }else if(action==='harvest'){
     pinCropOrder(game);
     const crop=crops[field.crop];
-    const quantity=Math.max(1,crop.yield-field.loss);
+    const quantity=harvestQuantity(field);
     game.farm.batches.push({id:game.farm.nextBatch++,crop:field.crop,remaining:quantity,sold:false});
     if(!worker)game.farm.manualHarvests[field.crop]=true;
     if(!game.farm.firstHarvest)record?.('首份农田收成已入库，原有谷物补贴结束');

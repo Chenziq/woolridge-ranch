@@ -1,5 +1,5 @@
-import {canLetOut,payPoultryConstruction} from './chickens.mjs?v=0.6.3';
-import {duckYardBuilt,duckYardUnlocked} from './ducks.mjs?v=0.6.3';
+import {canLetOut,payPoultryConstruction} from './chickens.mjs?v=0.6.4';
+import {duckYardBuilt,duckYardUnlocked} from './ducks.mjs?v=0.6.4';
 import {dayStart,duskStart,isNight,ranchMinute} from './daylight.mjs';
 import {nearShop} from './farming.mjs';
 
@@ -8,7 +8,7 @@ export const gooseCount=2,gooseCapacity=4,gooseOrderCount=2,gooseOrderReward=49,
 export const gooseAlertTime=19*60+25;
 export const gooseYardUnlocked=game=>duckYardUnlocked(game)&&duckYardBuilt(game)&&game.ducks.orderDone;
 export const gooseYardBuilt=game=>Boolean(game.geese?.built);
-export const nearGooseYard=game=>Math.hypot(game.player.x-gooseYard.door.x,game.player.z-gooseYard.door.z)<=4;
+export const nearGooseYard=(game,actor=game.player)=>Math.hypot(actor.x-gooseYard.door.x,actor.z-gooseYard.door.z)<=4;
 export const geeseOutside=game=>gooseYardBuilt(game)&&game.geese.door;
 export const geeseDue=game=>gooseYardBuilt(game)&&game.geese.countedDay!==game.day&&
   game.clockMinutes>=duskStart&&(ranchMinute(game)>=duskStart||ranchMinute(game)<dayStart);
@@ -24,8 +24,8 @@ export function buildGooseYard(game,installment=false){
   if(flock.built)game.chickens.feed+=3;
   return true;
 }
-export function careForGeese(game,action,feedCost=1){
-  if(!gooseYardBuilt(game)||!nearGooseYard(game))return '';
+export function careForGeese(game,action,feedCost=1,actor=game.player){
+  if(!gooseYardBuilt(game)||!nearGooseYard(game,actor))return '';
   const flock=game.geese;
   switch(action){
     case 'feed':
