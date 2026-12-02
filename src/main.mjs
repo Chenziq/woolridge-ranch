@@ -1,24 +1,26 @@
-import * as geese from './geese.mjs';
-import * as ducks from './ducks.mjs?v=0.6.2';
-import * as poultry from './chickens.mjs?v=0.6.2';
-import * as gameApi from './game.mjs?v=0.6.2';
+import * as nursery from './nursery.mjs';
+import * as geese from './geese.mjs?v=0.6.3';
+import * as ducks from './ducks.mjs?v=0.6.3';
+import * as poultry from './chickens.mjs?v=0.6.3';
+import * as gameApi from './game.mjs?v=0.6.3';
 import {construct,pending,profile,ready,objective,ranks,chapterChecklist} from './campaign.mjs';
-import {createWorld} from './world.mjs?v=0.6.2';
-import {createMinimap} from './minimap.mjs?v=0.6.2';
+import {createWorld} from './world.mjs?v=0.6.3';
+import {createMinimap} from './minimap.mjs?v=0.6.3';
 import * as farm from './farming.mjs';
 import * as staff from './workers.mjs';
 import * as enclosure from './enclosure.mjs';
-import {chickenOrderRow,chickenPanel,duckOrderRow,duckPanel,gooseOrderRow,goosePanel,crewPanel,diaryShopOrder,enclosureConditions,enclosurePanel,farmPanel,fieldStatus,shopConversation,shopPanel,supplyPanel,workerStatus} from './farm-ui.mjs?v=0.6.2';
+import {chickenOrderRow,chickenPanel,duckOrderRow,duckPanel,gooseOrderRow,goosePanel,nurseryPanel,crewPanel,diaryShopOrder,enclosureConditions,enclosurePanel,farmPanel,fieldStatus,shopConversation,shopPanel,supplyPanel,workerStatus} from './farm-ui.mjs?v=0.6.3';
 import {deliverSupply,supplyPlan} from './supply.mjs';
 import {activePatrol,clearPatrolSite,nearPatrolSite,patrolReward,patrolSitePending,patrolSites} from './patrol.mjs';
 import {clockProgress,currentWeather,dayStart,duskStart,formatRanchTime,isNight,nightForecast,nightStart,ranchLight,ranchMinute} from './daylight.mjs';
-import {createRanchAudio} from './audio.mjs?v=0.6.2';
+import {createRanchAudio} from './audio.mjs?v=0.6.3';
 
 const svg = {
   expand:'<path d="M5 9V5h4m6 0h4v4m0 6v4h-4m-6 0H5v-4"/>',
   chicken:'<path d="M17.4 12.5c2.7 4.3-.9 7-5 7-4.5 0-7.3-2.7-7.9-7.6l3.5 2c1.4-2 3.5-3 5.1-2.5V8.2c0-2 1.6-3.7 3.5-3.7 2 0 3.3 1.4 3.3 3.4l2 1.3-2.6 1.2-1.9 2.1ZM15 4.8V3m2 1.5V2.7m.6 5h.1M10 19.2v2m4-1.8v1.8"/>',
   duck:'<path d="M5.4 14.1c1.4-.6 2.9-2.7 6.5-2.4l.2-3.2a3.7 3.7 0 0 1 7.1-.7L22 9l-2.1 2.4-2.3.2c2.2 1.9 2.2 4.3-.3 6H9.1c-2.9 0-4.8-1.4-6.4-3.8l2.7.3Zm10.3-5.8h.1M3 21c1.5-1 3-1 4.5 0 1.5-1 3-1 4.5 0 1.5-1 3-1 4.5 0 1.5-1 3-1 4.5 0"/>',
   goose:'<path d="M3 15c2.1-.8 5.3-3 8.9-1.6-.7-2.4-.9-4.7.5-7a3.5 3.5 0 0 1 6.1.1L22 8l-3.5 1.1c-.9 1.2-2.3 1.5-3.4 1.1-.4 2.2.7 3.4 1.9 4.9 1.3 1.5.2 4.1-2.3 4.1H9.2C6.4 19.2 4.4 17.7 3 15Zm13.3-8.3h.1M9 19.5v2.1m3.7-2.1v2.1"/>',
+  egg:'<path d="M18.6 14.5a6.6 6.6 0 1 1-13.2 0c0-4.2 3.2-10.9 6.6-10.9s6.6 6.7 6.6 10.9ZM7.5 13.3l3.2 1.7 2-2.3 3.8 1.8"/>',
   drop:'<path d="M12 3C9 7.3 6.5 10.5 6.5 14a5.5 5.5 0 0 0 11 0C17.5 10.5 15 7.3 12 3Z"/>',
   grass:'<path d="M12 20v-6c0-5 3-8 7-10-1.2 4.7-3 7.5-7 9m0 3C11 12.2 8.4 9.5 5 8c.5 4.6 2.9 7.6 7 8M7 20h10"/>',
   mushroom:'<path d="M3.5 12.5c0-4.4 3.8-8 8.5-8s8.5 3.6 8.5 8c-2.4 1.5-14.6 1.5-17 0Zm6 1.1-.7 4a1.7 1.7 0 0 0 1.7 2h3a1.7 1.7 0 0 0 1.7-2l-.7-4M8 9.7h.1m4.7-2h.1m3.2 2.3h.1"/>',
@@ -82,8 +84,9 @@ const supplyPage=diaryChapters.length-1;
 const coopDiaryPage=()=>game.free?diaryChapters.length:game.rank>=7?5:4;
 const duckDiaryPage=()=>coopDiaryPage()+1;
 const gooseDiaryPage=()=>duckDiaryPage()+1;
-const diaryLength=()=>coopDiaryPage()+Number(poultry.coopUnlocked(game))+Number(ducks.duckYardUnlocked(game))+Number(geese.gooseYardUnlocked(game));
-const releaseVersion='0.6.2';
+const nurseryDiaryPage=()=>gooseDiaryPage()+1;
+const diaryLength=()=>coopDiaryPage()+Number(poultry.coopUnlocked(game))+Number(ducks.duckYardUnlocked(game))+Number(geese.gooseYardUnlocked(game))+Number(nursery.nurseryUnlocked(game));
+const releaseVersion='0.6.3';
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
 const openingScenes=[
   {title:'沿溪而来',story:'你沿着溪流走进山谷，来接手一座空置的老牧场。',
@@ -98,7 +101,7 @@ const keys=new Set();
 const pointers=new Map();
 let pinch=null;
 const title={care:'羊群',dog:'麦芽',dogQuick:'麦芽',build:'牧场改造',book:'牧场日记',lands:'土地扩建',event:'牧场事件',settings:'游戏设置',weather:'时钟与天气',
-  farm:'农田',shop:'溪谷商店',crew:'雇工排班',enclosure:'羊圈扩建',workclose:'今日排班',dayclose:'结束今天',patrol:'溪边巡护',night:'夜间值守',coop:'松林鸡舍',ducks:'溪边鸭栏',geese:'林缘鹅苑'};
+  farm:'农田',shop:'溪谷商店',crew:'雇工排班',enclosure:'羊圈扩建',workclose:'今日排班',dayclose:'结束今天',patrol:'溪边巡护',night:'夜间值守',coop:'松林鸡舍',ducks:'溪边鸭栏',geese:'林缘鹅苑',nursery:'松林孵化间'};
 const text=(id,value)=>{if($(id).textContent!==String(value))$(id).textContent=value;};
 const show=(id,value)=>{$(id).hidden=!value;};
 function save(){
@@ -276,7 +279,7 @@ const patrolState=()=>[game.patrol?.seasonStart,game.patrol?.cleared.join(','),!
 const coopState=()=>[poultry.nearCoop(game),poultry.canLetOut(game)].join(':');
 const duckState=()=>[ducks.nearDuckYard(game),poultry.canLetOut(game)].join(':');
 const gooseState=()=>[geese.nearGooseYard(game),geese.geeseDue(game),poultry.canLetOut(game),geese.gooseAlert(game)?.day].join(':');
-let coopSignature='',duckSignature='',gooseSignature='';
+let coopSignature='',duckSignature='',gooseSignature='',nurseryNearby=false;
 const logNote=note=>gameApi.recordDiary(game,note);
 function shopGreeting(){
   const hour=ranchMinute(game)/60;
@@ -522,7 +525,8 @@ function renderDiary(){
     ()=>crewPanel(game,panelUi,gameApi),
     ()=>supplyPanel(game,panelUi),
   ];
-  area.innerHTML=diaryPage===gooseDiaryPage()?'<h2>林缘鹅苑</h2>'+goosePanel(game,panelUi,{remote:true}):
+  area.innerHTML=diaryPage===nurseryDiaryPage()?'<h2>松林孵化间</h2>'+nurseryPanel(game,panelUi,{remote:true}):
+    diaryPage===gooseDiaryPage()?'<h2>林缘鹅苑</h2>'+goosePanel(game,panelUi,{remote:true}):
     diaryPage===duckDiaryPage()?'<h2>溪边鸭栏</h2>'+duckPanel(game,panelUi,{remote:true}):
     diaryPage===coopDiaryPage()?'<h2>松林鸡舍</h2>'+chickenPanel(game,panelUi,{remote:true}):
     '<h2>'+diaryChapters[diaryPage]+'</h2>'+sections[diaryPage]();
@@ -668,9 +672,13 @@ function renderPanel(){
     gooseSignature=gooseState();
     html=goosePanel(game,panelUi);
   }
+  if(panel==='nursery'){
+    nurseryNearby=nursery.nearNursery(game);
+    html=nurseryPanel(game,panelUi);
+  }
   if(panel==='build'){
     const items=pending(game);
-    html=stack(action('土地扩建','openLands'),action('羊圈扩建','openEnclosure'),...(poultry.coopUnlocked(game)?[action('松林鸡舍','openCoop'),action('溪边鸭栏','openDuckYard')]:[]),...(ducks.duckYardUnlocked(game)?[action('林缘鹅苑','openGooseYard')]:[]),...(game.rank>=6?[action('农田与商店','openFarm',{primary:true})]:[]))+dogEnrollmentRow()+
+    html=stack(action('土地扩建','openLands'),action('羊圈扩建','openEnclosure'),...(poultry.coopUnlocked(game)?[action('松林鸡舍','openCoop'),action('溪边鸭栏','openDuckYard')]:[]),...(ducks.duckYardUnlocked(game)?[action('林缘鹅苑','openGooseYard')]:[]),...(geese.gooseYardUnlocked(game)?[action('松林孵化间','openNursery')]:[]),...(game.rank>=6?[action('农田与商店','openFarm',{primary:true})]:[]))+dogEnrollmentRow()+
       row('建饮水槽',game.rank<gameApi.waterBuildRank?'牧场 '+gameApi.waterBuildRank+' 级开放。':
         gameApi.waterBuildCost+' 金币 / 座 · 在已解锁草场附近选址'+(game.builtTroughs.length?' · 已建 '+game.builtTroughs.length+' 座':''),
         action('选择位置','planWater',{disabled:game.rank<gameApi.waterBuildRank||!largeMap}))+
@@ -789,6 +797,8 @@ function renderPanel(){
     stack(action('重看开场','replayOpening'))+
     '<section class="settings-about" aria-label="开发者信息"><h3>开发者信息</h3><dl><div><dt>开发协作</dt><dd>Codex</dd></div><div><dt>3D 引擎</dt><dd>Three.js</dd></div><div><dt>当前版本</dt><dd><strong>v'+releaseVersion+'</strong></dd></div></dl></section>'+
     '<details class="settings-section" open><summary>更新日志</summary><strong class="release-version">v'+releaseVersion+'</strong><ul>'+
+    '<li>交付首单鹅蛋后开放松林孵化间，支持受精蛋、预留栏位和跨日育幼。</li></ul>'+
+    '<strong class="release-version">v0.6.2</strong><ul>'+
     '<li>交付首单鸭蛋后解锁林缘鹅苑，新增黄昏清点、夜间鹅鸣和鹅蛋订单。</li></ul>'+
     '<strong class="release-version">v0.6.1</strong><ul>'+
     '<li>交付第一篮鸡蛋后解锁溪边鸭栏。可照料母鸭、维护浅水池，并到阿棠柜台交鸭蛋订单。</li></ul>'+
@@ -855,7 +865,7 @@ function renderPanel(){
 }
 const mapTags=[];
 const touchMapTags=matchMedia('(max-width:570px), (pointer:coarse)');
-const mapTagIcons={coop:'chicken',ducks:'duck',geese:'goose',water:'drop',land:'lock',patrol:'hammer'};
+const mapTagIcons={nursery:'egg',coop:'chicken',ducks:'duck',geese:'goose',water:'drop',land:'lock',patrol:'hammer'};
 const mapTagHud=[...$('playfield').querySelectorAll('.assignment,.right-top,.minimap,.view,.field-messages,.panel')];
 const mapTagOffsets=[0,-34,34,-54,54].flatMap(x=>[0,-25,25,-50,50,-75,75,-100,100].map(y=>[x,y]));
 mapTagOffsets.sort(([ax,ay],[bx,by])=>ax*ax+ay*ay-bx*bx-by*by);
@@ -864,6 +874,8 @@ function waterTag(point){return {kind:'water',place:{x:point.tankX,z:point.tankZ
   label:()=>point.name,aria:()=>point.name+'，带羊饮水',
   visible:()=>gameApi.waterOpen(game,point),active:()=>game.waterStop===point.id,run:()=>runAction('water',point.id)};}
 const initialMapTags=[
+  {kind:'nursery',place:{...nursery.nurserySite.door,height:.95},label:()=>nursery.nurserySite.name,aria:()=>nursery.nurserySite.name+'，查看孵化和育幼',
+    visible:()=>nursery.nurseryUnlocked(game),active:()=>panel==='nursery',run:()=>openPanel('nursery')},
   {kind:'geese',place:{...geese.gooseYard.door,height:.95},label:()=>geese.gooseYard.name+(geese.gooseAlert(game)?' · 林边有动静':''),
     aria:()=>geese.gooseAlert(game)?'林缘鹅苑，鹅鸣提醒':'林缘鹅苑，查看鹅苑',alert:()=>geese.gooseAlert(game),
     visible:()=>geese.gooseYardUnlocked(game),active:()=>panel==='geese',run:()=>openPanel('geese')},
@@ -1032,6 +1044,7 @@ function updateUi(){
   if(panel==='coop'&&coopSignature!==coopState())renderPanel();
   if(panel==='ducks'&&duckSignature!==duckState())renderPanel();
   if(panel==='geese'&&gooseSignature!==gooseState())renderPanel();
+  if(panel==='nursery'&&nurseryNearby!==nursery.nearNursery(game))renderPanel();
   if(panel==='shop'&&lastShopRange!==farm.nearShop(game))renderPanel();
   if(panel==='farm'&&fieldSignature!==fieldState())renderPanel();
   if(panel==='enclosure'&&enclosureSignature!==enclosureState())renderPanel();
@@ -1066,6 +1079,7 @@ function advance(acceptWork=false,automatic=false){
   const building=game.enclosure.pending;
   const previousPatrol=game.patrol;
   const previousNest=game.chickens.nest,previousDuckNest=game.ducks.nest,previousGooseNest=game.geese.nest;
+  const previousHatches=nursery.birdsIn(game,'egg').length,previousYouth=nursery.birdsIn(game,'young').length;
   if(!gameApi.evening(game,{automatic}))return;
   selected=null;
   if(automatic&&panel&&!['night','dayclose','workclose'].includes(panel))renderPanel();
@@ -1077,7 +1091,9 @@ function advance(acceptWork=false,automatic=false){
   const chickenNote=game.chickens.nest>previousNest?'松林鸡舍有鸡蛋可以捡。':'';
   const duckNote=game.ducks.nest>previousDuckNest?'溪边鸭栏有鸭蛋可以捡。':'';
   const gooseNote=game.geese.nest>previousGooseNest?'林缘鹅苑有鹅蛋可以捡。':'';
-  const morning=[message,chickenNote,duckNote,gooseNote].filter(Boolean).join(' ');
+  const nurseryNote=nursery.birdsIn(game,'egg').length<previousHatches?'有幼禽在孵化间破壳了。':
+    nursery.birdsIn(game,'young').length>previousYouth?'有幼禽长到青年，已入住对应禽栏。':'';
+  const morning=[message,chickenNote,duckNote,gooseNote,nurseryNote].filter(Boolean).join(' ');
   if(automatic)notify('第 '+game.day+' 天开始了。'+morning);
   else startDawn(morning);
 }
@@ -1104,6 +1120,31 @@ function runAction(name,v){
   switch(name){
     case 'diaryChapter':openDiaryChapter(id);return;
     case 'chapterMap':if(panel==='book')setPanel('book');openWorldMap();return;
+    case 'openNursery':openPanel('nursery');return;
+    case 'walkNursery':goToDestination('nursery');return;
+    case 'buildNursery':
+      result=nursery.buildNursery(game,v==='deposit');
+      if(result){
+        message=nursery.nurseryBuilt(game)?'松林孵化间完工，可去阿棠柜台领取受精蛋。':'已支付孵化间订金。';
+        logNote(message);
+      }
+      break;
+    case 'fertileEggTrip':
+      if(!nursery.nurseryBuilt(game))return;
+      shopTab='buy';goToDestination('shop');return;
+    case 'fertileEgg':
+      result=panel==='counter'&&nursery.buyFertileEgg(game,v);
+      if(result)message='已领取一枚受精'+nursery.poultrySpecies[v].name+'蛋。';
+      break;
+    case 'setFertileEgg':
+      result=nursery.setEgg(game,v);
+      message=result?'已放入受精蛋，并预留禽栏位和育幼位。':nursery.placementReason(game,v);
+      if(result)logNote(message);
+      break;
+    case 'tendNursery':
+      result=nursery.tendNursery(game,v);
+      if(result)message=v==='egg'?'已检查孵化箱，日结时推进孵化。':'幼禽已吃饱喝足，日结时推进成长。';
+      break;
     case 'openGooseYard':openPanel('geese');return;
     case 'walkGooseYard':goToDestination('geese');return;
     case 'buildGooseYard':
@@ -1115,7 +1156,7 @@ function runAction(name,v){
       }
       break;
     case 'gooseCare':
-      message=geese.careForGeese(game,v);result=Boolean(message);
+      message=geese.careForGeese(game,v,nursery.flockFeedCost(game,'goose'));result=Boolean(message);
       if(result&&['collect','roundup','inspect'].includes(v))logNote(message);
       if(result&&['roundup','close'].includes(v))cue='gate';
       break;
@@ -1124,7 +1165,7 @@ function runAction(name,v){
       shopTab='sell';goToDestination('shop');return;
     case 'gooseOrder':
       result=panel==='counter'&&geese.deliverGooseOrder(game);
-      if(result){message='阿棠收下了第一篮鹅蛋，收入 '+geese.gooseOrderReward+' 金币。';logNote(message);}
+      if(result){message='阿棠收下了第一篮鹅蛋，收入 '+geese.gooseOrderReward+' 金币，松林孵化间工程已解锁。';logNote(message);}
       break;
     case 'sellGooseEgg':
       result=panel==='counter'&&geese.sellGooseEgg(game);
@@ -1141,7 +1182,7 @@ function runAction(name,v){
       }
       break;
     case 'duckCare':
-      message=ducks.careForDucks(game,v);result=Boolean(message);
+      message=ducks.careForDucks(game,v,nursery.flockFeedCost(game,'duck'));result=Boolean(message);
       if(result&&v==='collect')logNote(message);
       break;
     case 'duckTrip':
@@ -1169,7 +1210,7 @@ function runAction(name,v){
       }
       break;
     case 'chickenCare':
-      message=poultry.careForChickens(game,v);result=Boolean(message);
+      message=poultry.careForChickens(game,v,nursery.flockFeedCost(game,'chicken'));result=Boolean(message);
       if(result&&v==='collect')logNote(message);
       break;
     case 'eggTrip':
@@ -1509,6 +1550,8 @@ $('minimap-toggle').onclick=()=>{
 };
 function accessibleDestinations(){
   return [
+    ...(nursery.nurseryUnlocked(game)?[{type:'nursery',key:'nursery',point:{...nursery.nurserySite.door,name:nursery.nurserySite.name},
+      x:nursery.nurserySite.door.x,z:nursery.nurserySite.door.z}]:[]),
     ...(geese.gooseYardUnlocked(game)?[{type:'geese',key:'geese',point:{...geese.gooseYard.door,name:geese.gooseYard.name},
       x:geese.gooseYard.door.x,z:geese.gooseYard.door.z}]:[]),
     ...(ducks.duckYardUnlocked(game)?[{type:'ducks',key:'ducks',point:{...ducks.duckYard.door,name:ducks.duckYard.name},
@@ -1537,6 +1580,7 @@ function goToDestination(key){
   if(destination.type==='coop')openPanel('coop');
   if(destination.type==='ducks')openPanel('ducks');
   if(destination.type==='geese')openPanel('geese');
+  if(destination.type==='nursery')openPanel('nursery');
   if(destination.type==='patrol')openPanel('patrol');
   notify((leading?'正在带附近的羊去':'牧羊人正前往')+name+'。');
   save();
@@ -1617,7 +1661,7 @@ function openWorldMap(mode){
   keys.clear();
   const select=$('world-map-select');
   select.replaceChildren(new Option('选择目的地','',true,true));
-  const groups=Object.fromEntries([['grass','草场'],['water','水槽'],['patrol','巡护落枝'],['shop','商店'],['field','农田'],['coop','鸡舍'],['ducks','鸭栏'],['geese','鹅苑']].map(([id,label])=>{
+  const groups=Object.fromEntries([['grass','草场'],['water','水槽'],['patrol','巡护落枝'],['shop','商店'],['field','农田'],['coop','鸡舍'],['ducks','鸭栏'],['geese','鹅苑'],['nursery','孵化间']].map(([id,label])=>{
     const group=document.createElement('optgroup');group.label=label;return [id,group];
   }));
   mapPins=accessibleDestinations().map(place=>{
@@ -1915,6 +1959,7 @@ worldSurface.addEventListener('pointerup',e=>{
   if(p.coop){openPanel('coop');return;}
   if(p.ducks){openPanel('ducks');return;}
   if(p.geese){openPanel('geese');return;}
+  if(p.nursery){openPanel('nursery');return;}
   if(p.field){runAction('openField',p.field);return;}
   if(p.dog){openDogMenu(e);return;}
   if(p.player){selected=null;observeCharacter('player','观察牧羊人');return;}

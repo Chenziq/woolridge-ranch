@@ -30,14 +30,14 @@ export const canLetOut=game=>ranchMinute(game)>=8*60&&ranchMinute(game)<duskStar
 export const chickensOutside=game=>coopBuilt(game)&&game.chickens.door&&canLetOut(game);
 export const eggOrderReady=game=>coopBuilt(game)&&!game.chickens.orderDone&&game.chickens.careDays>=2&&game.chickens.eggs>=eggOrderCount;
 
-export function careForChickens(game,action){
+export function careForChickens(game,action,feedCost=1){
   if(!coopBuilt(game)||!nearCoop(game))return '';
   const flock=game.chickens;
   switch(action){
     case 'feed':
-      if(flock.fed||!flock.feed)return '';
-      flock.feed--;flock.fed=true;
-      return '两只母鸡已吃上禽粮。';
+      if(flock.fed||flock.feed<feedCost)return '';
+      flock.feed-=feedCost;flock.fed=true;
+      return '鸡群已吃上禽粮。';
     case 'water':
       if(flock.watered)return '';
       flock.watered=true;return '给鸡舍添满了水。';
@@ -57,10 +57,10 @@ export function careForChickens(game,action){
   }
 }
 
-export function finishChickenDay(game){
+export function finishChickenDay(game,adults=henCount){
   if(!coopBuilt(game))return 0;
   const flock=game.chickens;
-  const eggs=flock.fed&&flock.watered&&flock.bedding<3?henCount:0;
+  const eggs=flock.fed&&flock.watered&&flock.bedding<3?adults:0;
   if(eggs){
     flock.careDays++;
     flock.nest+=eggs;

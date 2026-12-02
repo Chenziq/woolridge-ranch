@@ -1,5 +1,5 @@
-import {canLetOut,payPoultryConstruction} from './chickens.mjs?v=0.6.2';
-import {duckYardBuilt,duckYardUnlocked} from './ducks.mjs?v=0.6.2';
+import {canLetOut,payPoultryConstruction} from './chickens.mjs?v=0.6.3';
+import {duckYardBuilt,duckYardUnlocked} from './ducks.mjs?v=0.6.3';
 import {dayStart,duskStart,isNight,ranchMinute} from './daylight.mjs';
 import {nearShop} from './farming.mjs';
 
@@ -24,14 +24,14 @@ export function buildGooseYard(game,installment=false){
   if(flock.built)game.chickens.feed+=3;
   return true;
 }
-export function careForGeese(game,action){
+export function careForGeese(game,action,feedCost=1){
   if(!gooseYardBuilt(game)||!nearGooseYard(game))return '';
   const flock=game.geese;
   switch(action){
     case 'feed':
-      if(flock.fed||!game.chickens.feed)return '';
-      game.chickens.feed--;flock.fed=true;
-      return '两只母鹅已吃上禽粮。';
+      if(flock.fed||game.chickens.feed<feedCost)return '';
+      game.chickens.feed-=feedCost;flock.fed=true;
+      return '鹅群已吃上禽粮。';
     case 'water':
       if(flock.watered)return '';
       flock.watered=true;return '给鹅苑添满了饮水。';
@@ -44,13 +44,13 @@ export function careForGeese(game,action){
     case 'roundup':
       if(!geeseDue(game))return '';
       flock.countedDay=game.day;flock.roundups++;flock.door=false;
-      return '黄昏清点完成，2 只母鹅都已回栏。';
+      return '黄昏清点完成，鹅群已全部回栏。';
     case 'light':
       if(!flock.alert||flock.alert.lit)return '';
       flock.alert.lit=true;return '点亮了林缘鹅苑的灯。';
     case 'inspect':
       if(!flock.alert?.lit||flock.door)return '';
-      flock.alert=null;return '巡查完成，围栏完好，两只母鹅都平安。';
+      flock.alert=null;return '巡查完成，围栏完好，鹅群平安。';
     case 'collect': {
       if(!flock.nest)return '';
       const count=flock.nest;
@@ -68,13 +68,13 @@ export function checkGooseNight(game){
   flock.alert={day:game.day,lit:false};
   return true;
 }
-export function finishGooseDay(game){
+export function finishGooseDay(game,adults=gooseCount){
   if(!gooseYardBuilt(game))return 0;
   const flock=game.geese;
   let eggs=0;
   if(flock.fed&&flock.watered){
     flock.careDays++;
-    if(flock.careDays%3===0){eggs=gooseCount;flock.nest+=eggs;}
+    if(flock.careDays%3===0){eggs=adults;flock.nest+=eggs;}
   }
   flock.fed=false;flock.watered=false;flock.door=false;
   return eggs;

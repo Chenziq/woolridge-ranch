@@ -1,13 +1,14 @@
-import {gooseYard,gooseYardBuilt,gooseYardUnlocked,geeseOutside,gooseAlert,gooseCount} from './geese.mjs';
-import {duckYard,duckYardBuilt,duckYardUnlocked,ducksOutside,duckCount,pondMinWater,pondMaxDirt} from './ducks.mjs?v=0.6.2';
-import {coop,coopBuilt,coopUnlocked,chickensOutside,henCount} from './chickens.mjs?v=0.6.2';
+import {birdsIn,nurseryBuilt,nurserySite,nurseryUnlocked,settledBirds} from './nursery.mjs';
+import {gooseYard,gooseYardBuilt,gooseYardUnlocked,geeseOutside,gooseAlert,gooseCount} from './geese.mjs?v=0.6.3';
+import {duckYard,duckYardBuilt,duckYardUnlocked,ducksOutside,duckCount,pondMinWater,pondMaxDirt} from './ducks.mjs?v=0.6.3';
+import {coop,coopBuilt,coopUnlocked,chickensOutside,henCount} from './chickens.mjs?v=0.6.3';
 import * as T from './vendor/three.module.js';
 import {createSheep,poseSheep} from './sheep-model.mjs';
 import {createSheepdog,createShepherd,poseSheepdog,poseShepherd} from './ranch-characters.mjs';
 import {createWeatherView,weatherLook} from './weather-view.mjs';
 import {createPastureVisuals,createWildGrassVisuals} from './pasture-visuals.mjs';
 import {pastureDistance} from './pasture-growth.mjs';
-import {river,seasons,weather,mapBounds,facilities,kennel,grazingPlots,waterPoints,ranchWaterPoints,findWaterPoint,waterOpen,lands,landOpen,regionAt,landLimits,track,meadowGround,terrainPoint as chart,mushroomPlots,mushroomsRipe,watchLampOn,dogWatching} from './game.mjs?v=0.6.2';
+import {river,seasons,weather,mapBounds,facilities,kennel,grazingPlots,waterPoints,ranchWaterPoints,findWaterPoint,waterOpen,lands,landOpen,regionAt,landLimits,track,meadowGround,terrainPoint as chart,mushroomPlots,mushroomsRipe,watchLampOn,dogWatching} from './game.mjs?v=0.6.3';
 import {crops,farmPlots,shop,isRipe,fieldMoisture} from './farming.mjs';
 import {enclosureLayouts,mainGate,sideGate} from './enclosure.mjs';
 import {workersPresent} from './workers.mjs';
@@ -476,6 +477,69 @@ function buildGooseYardView(parent){
   };
 }
 
+function buildNurseryView(parent){
+  const site=new T.Group(),house=new T.Group(),sign=new T.Group();
+  parent.add(site);site.add(house,sign);
+  const {x,z,door}=nurserySite,y=height(x,z);
+  const sage=mat('#749991'),cream=mat('#e6ca94'),fluff=mat('#f5d48f'),pale=mat('#fff1d8'),bill=mat('#dda255');
+  const sy=height(door.x,door.z);
+  box(sign,darkWood,door.x,sy+.45,door.z,.14,.9,.15);
+  box(sign,sage,door.x,sy+.86,door.z,.82,.5,.12);
+  puff(sign,pale,door.x,sy+.86,door.z+.075,.114,.16,.038);
+  box(house,stone,x,y+.12,z,4.2,.3,3.45);
+  box(house,cream,x,y+1,z+.28,3.95,1.72,2.78);
+  box(house,darkWood,x-.96,y+.81,z-1.13,1.02,1.40,.11);
+  box(house,sage,x+.8,y+1.17,z-1.15,1.13,.65,.11);
+  box(house,trim,x+.8,y+1.17,z-1.24,.087,.7,.08);
+  for(const side of [-1,1]){
+    box(house,sage,x+side*1.08,y+2.05,z,2.4,.17,3.4).rotation.z=-side*.28;
+  }
+  box(house,trim,x,y+2.41,z,.15,.12,3.54);
+  const bins=[-.63,.68].map(offset=>{
+    box(house,rail,x+offset,y+.30,z-1.65,1.05,.27,.81);
+    return puff(house,pale,x+offset,y+.49,z-1.63,.13,.19,.13);
+  });
+  function smallBird(){
+    const bird=new T.Group();
+    house.add(bird);
+    const body=puff(bird,fluff,0,.21,0,.19,.18,.25);
+    const face=puff(bird,fluff,0,.38,.16,.11,.12,.108);
+    const beak=puff(bird,bill,0,.35,.276,.05,.035,.057);
+    for(const side of [-1,1])puff(bird,nose,side*.096,.41,.187,.015,.017,.015);
+    for(const side of [-1,1])puff(bird,bill,side*.073,.05,.075,.05,.031,.078);
+    return {bird,body,face,beak};
+  }
+  const chicks=[smallBird(),smallBird()];
+  const families=[['chicken',coop],['duck',duckYard],['goose',gooseYard]].map(([kind,place])=>{
+    const birds=[smallBird(),smallBird()];
+    for(const pose of birds)parent.add(pose.bird);
+    return {kind,place,birds};
+  });
+  function poseBird(pose,data,px,pz,scale,time){
+    const {bird,body,face,beak}=pose;
+    bird.visible=Boolean(data);
+    if(!data)return;
+    body.material=face.material=data.shade?fluff:pale;
+    bird.position.set(px,height(px,pz)+Math.abs(Math.sin(time*3+data.id))*.025,pz);
+    bird.rotation.y=time*.34+data.id;
+    bird.scale.setScalar(scale);
+    beak.scale.z=data.kind==='chicken'?.048:.085;
+  }
+  return (game,time)=>{
+    site.visible=nurseryUnlocked(game);
+    house.visible=nurseryBuilt(game);
+    if(!house.visible){for(const {birds} of families)for(const {bird} of birds)bird.visible=false;return;}
+    const eggs=birdsIn(game,'egg'),young=birdsIn(game,'chick');
+    bins.forEach((egg,i)=>egg.visible=i<eggs.length);
+    chicks.forEach((pose,i)=>poseBird(pose,young[i],x-.64+i*1.19,z-1.9,.82,time));
+    for(const {kind,place,birds} of families){
+      const flock=settledBirds(game,kind);
+      birds.forEach((pose,i)=>poseBird(pose,flock[i],place.x-1.8+i*.80,place.z-.97,
+        flock[i]?.stage==='adult'?1.3:1.04,time));
+    }
+  };
+}
+
 function barnModel(g){
   const {x,z}=facilities.barn,y=height(x,z);
   const paint=mat('#a96348');
@@ -902,6 +966,7 @@ export function createWorld(canvas){
   const drawChickenCoop=buildChickenCoop(base);
   const drawDuckYard=buildDuckYardView(base);
   const drawGooseYard=buildGooseYardView(base);
+  const drawNursery=buildNurseryView(base);
   const drawFields=fieldModels(base);
   const fields=grainBeds(base);
   for(let i=0;i<34;i++){
@@ -1108,6 +1173,7 @@ export function createWorld(canvas){
     drawChickenCoop(game,t);
     drawDuckYard(game,t);
     drawGooseYard(game,t,dt);
+    drawNursery(game,t);
     pens.forEach((group,stage)=>{group.visible=game.enclosure.stage===stage;});
     previews.forEach((line,stage)=>{line.visible=stage>game.enclosure.stage&&stage===(previewStage||game.enclosure.pending);});
     closedSide.visible=game.enclosure.stage>=2&&!game.enclosure.secondOpen;
@@ -1259,6 +1325,10 @@ export function createWorld(canvas){
       if(gooseYardUnlocked(game)){
         const hatch=toScreen(gooseYard.door.x,gooseYard.door.z,.95);
         if(Math.hypot(px-hatch.x,py-hatch.y)<Math.max(16,zoom*11))return {geese:true,...gooseYard.door};
+      }
+      if(nurseryUnlocked(game)){
+        const hatch=toScreen(nurserySite.door.x,nurserySite.door.z,.95);
+        if(Math.hypot(px-hatch.x,py-hatch.y)<Math.max(16,zoom*11))return {nursery:true,...nurserySite.door};
       }
       const feature=Object.entries(facilities).find(([,f])=>{
         const p=toScreen(f.x,f.z,2.9);

@@ -1,6 +1,7 @@
-import {checkGooseNight,finishGooseDay,gooseAlert,gooseYard,gooseYardBuilt,initializeGeese} from './geese.mjs';
-import {duckYard,duckYardBuilt,finishDuckDay,initializeDucks} from './ducks.mjs?v=0.6.2';
-import {coop,coopBuilt,finishChickenDay,initializeChickens} from './chickens.mjs?v=0.6.2';
+import {finishNurseryDay,flockAdults,initializeNursery,nurseryBuilt,nurserySite,poultrySpecies} from './nursery.mjs';
+import {checkGooseNight,finishGooseDay,gooseAlert,gooseYard,gooseYardBuilt,initializeGeese} from './geese.mjs?v=0.6.3';
+import {duckYard,duckYardBuilt,finishDuckDay,initializeDucks} from './ducks.mjs?v=0.6.3';
+import {coop,coopBuilt,finishChickenDay,initializeChickens} from './chickens.mjs?v=0.6.3';
 import {profile,ready} from './campaign.mjs';
 import {markGrazing,pastureDistance,pastureGridSize,recoverGrazing} from './pasture-growth.mjs';
 import {advanceWildGrowth,biteWildGrass,createWildGrassLayout,finishWildGrassDay} from './wild-grass.mjs';
@@ -139,7 +140,7 @@ export const river=z=>-10.1+Math.sin((z+4)*.19)*2.05+Math.sin(z*.35)*.6;
 export const projectDone=(game,id)=>game.projects[id]===2;
 export const inside=insidePen;
 const sites=[...Object.values(facilities),shop];
-const reservedGround=[...sites,...farmPlots,coop,duckYard,gooseYard];
+const reservedGround=[...sites,...farmPlots,coop,duckYard,gooseYard,nurserySite];
 const occupies=(place,x,z,extra=0)=>Math.abs(place.x-x)<place.halfX+extra&&Math.abs(place.z-z)<place.halfZ+extra;
 const inWalkableBounds=(x,z)=>((x-mapBounds.center)/(mapBounds.halfWidth-1.2))**8+((z-mapBounds.centerZ)/(mapBounds.halfDepth-1))**8<=1;
 export function track(x,z){
@@ -226,6 +227,7 @@ export function newGame(){
   initializeChickens(game);
   initializeDucks(game);
   initializeGeese(game);
+  initializeNursery(game);
   initializeFarm(game);
   initializeEnclosure(game);
   return game;
@@ -262,6 +264,7 @@ export function upgradeSave(game){
   initializeChickens(game);
   initializeDucks(game);
   initializeGeese(game);
+  initializeNursery(game);
   initializeFarm(game);
   initializeEnclosure(game);
   giveStarterSeed(game);
@@ -907,12 +910,14 @@ export function automaticDayCloseStatus(game){
 export function evening(game,{automatic=false}={}){
   if(automatic?automaticDayCloseStatus(game)!=='':dayCloseBlocker(game))return false;
   advanceFields(game);
-  const eggs=finishChickenDay(game);
+  const speciesCare=Object.fromEntries(Object.entries(poultrySpecies).map(([kind,species])=>[kind,species.cared(game)]));
+  const eggs=finishChickenDay(game,flockAdults(game,'chicken'));
   if(eggs)recordDiary(game,'松林鸡舍产出 '+eggs+' 枚鸡蛋，清晨可以去捡');
-  const duckEggs=finishDuckDay(game);
+  const duckEggs=finishDuckDay(game,flockAdults(game,'duck'));
   if(duckEggs)recordDiary(game,'溪边鸭栏产出 '+duckEggs+' 枚鸭蛋，清晨可以去捡');
-  const gooseEggs=finishGooseDay(game);
+  const gooseEggs=finishGooseDay(game,flockAdults(game,'goose'));
   if(gooseEggs)recordDiary(game,'林缘鹅苑产出 '+gooseEggs+' 枚鹅蛋，清晨可以去捡');
+  finishNurseryDay(game,speciesCare,note=>recordDiary(game,note));
   const wetWeather=[game.weather,overnightWeather(game)];
   const loss=wetWeather.includes('snow')?(game.pen===2?2:10):wetWeather.includes('rain')?(game.pen?4:8):0;
   const {growth:grow,fallow,recovery:depletedRecovery,nextDryness}=pastureClimate(game);
@@ -1008,6 +1013,7 @@ function blocked(old,x,z,game){
   if(coopBuilt(game)&&occupies(coop,x,z)&&!occupies(coop,old.x,old.z))return true;
   if(duckYardBuilt(game)&&occupies(duckYard,x,z)&&!occupies(duckYard,old.x,old.z))return true;
   if(gooseYardBuilt(game)&&occupies(gooseYard,x,z)&&!occupies(gooseYard,old.x,old.z))return true;
+  if(nurseryBuilt(game)&&occupies(nurserySite,x,z)&&!occupies(nurserySite,old.x,old.z))return true;
   if (inside(old.x,old.z,game)===inside(x,z,game))return false;
   return !openPenGates(game).some(gate=>Math.abs(x-gate.x)<gate.opening&&Math.abs(z-gate.z)<.6);
 }
@@ -1076,7 +1082,7 @@ function crossesBox(a,b,box){
 }
 const boxCorners=box=>[box.left-.7,box.right+.7].flatMap(x=>[box.front+.7,box.back-.7].map(z=>({x,z})));
 const siteBox=({x,z,halfX,halfZ})=>({left:x-halfX,right:x+halfX,back:z-halfZ,front:z+halfZ});
-const structureBoxes=sites.map(siteBox),coopBox=siteBox(coop),duckBox=siteBox(duckYard),gooseBox=siteBox(gooseYard);
+const structureBoxes=sites.map(siteBox),coopBox=siteBox(coop),duckBox=siteBox(duckYard),gooseBox=siteBox(gooseYard),nurseryBox=siteBox(nurserySite);
 function aroundBox(actor,target,box){
   if(!crossesBox(actor,target,box))return target;
   const corners=boxCorners(box);
@@ -1148,7 +1154,8 @@ function route(actor,target,game){
   for(const box of structureBoxes)waypoint=aroundBox(actor,waypoint,box);
   if(coopBuilt(game))waypoint=aroundBox(actor,waypoint,coopBox);
   if(duckYardBuilt(game))waypoint=aroundBox(actor,waypoint,duckBox);
-  return gooseYardBuilt(game)?aroundBox(actor,waypoint,gooseBox):waypoint;
+  if(gooseYardBuilt(game))waypoint=aroundBox(actor,waypoint,gooseBox);
+  return nurseryBuilt(game)?aroundBox(actor,waypoint,nurseryBox):waypoint;
 }
 function workerNavigation(game,pace){
   return {

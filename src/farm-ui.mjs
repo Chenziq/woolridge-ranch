@@ -1,6 +1,7 @@
-import * as geese from './geese.mjs';
-import * as ducks from './ducks.mjs?v=0.6.2';
-import * as poultry from './chickens.mjs?v=0.6.2';
+import * as N from './nursery.mjs';
+import * as geese from './geese.mjs?v=0.6.3';
+import * as ducks from './ducks.mjs?v=0.6.3';
+import * as poultry from './chickens.mjs?v=0.6.3';
 import * as F from './farming.mjs';
 import * as W from './workers.mjs';
 import * as E from './enclosure.mjs';
@@ -90,14 +91,14 @@ export function chickenPanel(game,ui,{remote=false}={}){
   }
   const accessible=!remote&&poultry.nearCoop(game);
   const state=poultry.chickensOutside(game)?'在围场活动':'在棚内休息';
-  return '<p>2 / '+poultry.coopCapacity+' 个鸡位 · 两只母鸡'+state+'。喂食、饮水和干铺料齐备后，下一次日结产蛋。</p>'+
+  return '<p>'+N.flockUsed(game,'chicken')+' / '+poultry.coopCapacity+' 个鸡位（含预留） · 鸡群'+state+'。喂食、饮水和干铺料齐备后，下一次日结产蛋。</p>'+
     (accessible?'':stack(action('前往松林鸡舍','walkCoop',{primary:true})))+
-    row('禽粮','库存 '+flock.feed+' 份 · '+(flock.fed?'今天已喂':'今天未喂'),action(flock.fed?'已喂食':'喂禽粮','chickenCare',{value:'feed',disabled:!accessible||flock.fed||!flock.feed}))+
+    row('禽粮','库存 '+flock.feed+' 份 · '+(flock.fed?'今天已喂':'今天未喂'),action(flock.fed?'已喂食':'喂禽粮','chickenCare',{value:'feed',disabled:!accessible||flock.fed||flock.feed<N.flockFeedCost(game,'chicken')}))+
     row('饮水',flock.watered?'水盆已添满':'今天还没添水',action('添水','chickenCare',{value:'water',disabled:!accessible||flock.watered}))+
     row('铺料',flock.bedding>=3?'铺料潮脏，换好才能继续产蛋':flock.bedding?'还能使用，可以提前更换':'干燥整洁',action('更换铺料','chickenCare',{value:'clean',disabled:!accessible||!flock.bedding}))+
     row('鸡栏',poultry.canLetOut(game)?'可以放到围场活动':'天色或天气不适合出栏',action(flock.door?'清点回栏':'打开鸡栏','chickenCare',{value:'door',disabled:!accessible||!flock.door&&!poultry.canLetOut(game)}))+
     row('鸡窝','待捡 '+flock.nest+' 枚 · 已入库 '+flock.eggs+' 枚',action('捡鸡蛋','chickenCare',{value:'collect',disabled:!accessible||!flock.nest,primary:!!flock.nest}))+
-    row('合格照料日',flock.careDays+' 天 · 每个合格日可产 2 枚鸡蛋')+
+    row('合格照料日',flock.careDays+' 天 · 每只成年母鸡在合格日可产 1 枚蛋')+
     chickenOrderRow(game,ui);
 }
 
@@ -125,12 +126,12 @@ export function duckPanel(game,ui,{remote=false}={}){
   const accessible=!remote&&ducks.nearDuckYard(game);
   const state=ducks.ducksOutside(game)?'在围场活动':'在棚内休息';
   const dirty=flock.dirt>ducks.pondMaxDirt;
-  const feed=game.chickens.feed;
-  return '<p>2 / '+ducks.duckCapacity+' 个鸭位 · 两只母鸭'+state+'。禽粮充足、水位至少 '+ducks.pondMinWater+'% 且池水干净，日结才记作合格照料。</p>'+
+  const feed=game.chickens.feed,feedCost=N.flockFeedCost(game,'duck');
+  return '<p>'+N.flockUsed(game,'duck')+' / '+ducks.duckCapacity+' 个鸭位（含预留） · 鸭群'+state+'。禽粮充足、水位至少 '+ducks.pondMinWater+'% 且池水干净，日结才记作合格照料。</p>'+
     (accessible?'':stack(action('前往溪边鸭栏','walkDuckYard',{primary:true})))+
     row('禽粮','共用库存 '+feed+' 份 · '+(flock.fed?'今天已喂':'今天未喂'),
-      action(flock.fed?'已喂食':'喂禽粮','duckCare',{value:'feed',disabled:!accessible||flock.fed||!feed}))+
-    (!feed?stack(action('去阿棠处买禽粮','poultryFeedTrip')):'')+
+      action(flock.fed?'已喂食':'喂禽粮','duckCare',{value:'feed',disabled:!accessible||flock.fed||feed<feedCost}))+
+    (feed<feedCost?stack(action('去阿棠处买禽粮','poultryFeedTrip')):'')+
     row('浅水池水位',flock.water+'% · '+(flock.water<ducks.pondMinWater?'水量不足':'水量充足')+'。夏季晴天消耗更快。',
       action('给浅水池添水','duckCare',{value:'water',disabled:!accessible||flock.water===100}))+
     row('浅水池清洁',dirty?'泥叶积得太多，清理后才会产蛋':flock.dirt?'有少许泥叶，可以提前清理':'池水干净',
@@ -139,7 +140,7 @@ export function duckPanel(game,ui,{remote=false}={}){
       action(flock.door?'清点回栏':'打开鸭栏','duckCare',{value:'door',disabled:!accessible||!flock.door&&!poultry.canLetOut(game)}))+
     row('鸭窝','待捡 '+flock.nest+' 枚 · 已入库 '+flock.eggs+' 枚',
       action('捡鸭蛋','duckCare',{value:'collect',disabled:!accessible||!flock.nest,primary:!!flock.nest}))+
-    row('合格照料日',flock.careDays+' 天 · 每累计 2 个合格日，两只母鸭共产 2 枚蛋')+
+    row('合格照料日',flock.careDays+' 天 · 每累计 2 个合格日，每只成年母鸭产 1 枚蛋')+
     duckOrderRow(game,ui);
 }
 
@@ -168,25 +169,68 @@ export function goosePanel(game,ui,{remote=false}={}){
   const alert=geese.gooseAlert(game);
   const due=geese.geeseDue(game);
   const checked=flock.countedDay===game.day;
-  const feed=game.chickens.feed;
-  return '<p>2 / '+geese.gooseCapacity+' 个鹅位 · '+(flock.door?'母鹅在围场活动':'母鹅在栏内休息')+'。</p>'+
+  const feed=game.chickens.feed,feedCost=N.flockFeedCost(game,'goose');
+  return '<p>'+N.flockUsed(game,'goose')+' / '+geese.gooseCapacity+' 个鹅位（含预留） · '+(flock.door?'鹅群在围场活动':'母鹅在栏内休息')+'。</p>'+
     (accessible?'':stack(action('前往林缘鹅苑','walkGooseYard',{primary:true})))+
     (alert?'<div class="event"><strong>鹅鸣提醒 · 林边有动静</strong><p>先关好栏门，再点灯查看围栏。</p>'+
       stack(action(alert.lit?'灯已点亮':'点亮鹅苑的灯','gooseCare',{value:'light',disabled:!accessible||alert.lit}),
         action('查看围栏','gooseCare',{value:'inspect',disabled:!accessible||!alert.lit||flock.door,primary:true}))+'</div>':'')+
-    row('黄昏清点',checked?'今天已清点，2 / 2 只在栏内':due?'现在可以把两只母鹅清点回栏':'17:20 后开放 · 已完成 '+flock.roundups+' 次',
+    row('黄昏清点',checked?'今天已清点，'+N.flockPresent(game,'goose')+' 只在栏内':due?'现在可以把两只母鹅清点回栏':'17:20 后开放 · 已完成 '+flock.roundups+' 次',
       action(checked?'今天已清点':'清点回栏','gooseCare',{value:'roundup',disabled:!accessible||!due,primary:due}))+
     row('栏门',flock.door?'已打开':'已关闭',action(flock.door?'关门回栏':'打开宽栏门','gooseCare',
       {value:flock.door?'close':'door',disabled:!accessible||!flock.door&&(!poultry.canLetOut(game)||Boolean(alert))}))+
     row('禽粮','共用库存 '+feed+' 份 · '+(flock.fed?'今天已喂':'今天未喂'),
-      action(flock.fed?'已喂食':'喂禽粮','gooseCare',{value:'feed',disabled:!accessible||flock.fed||!feed}))+
-    (!feed?stack(action('去阿棠处买禽粮','poultryFeedTrip')):'')+
+      action(flock.fed?'已喂食':'喂禽粮','gooseCare',{value:'feed',disabled:!accessible||flock.fed||feed<feedCost}))+
+    (feed<feedCost?stack(action('去阿棠处买禽粮','poultryFeedTrip')):'')+
     row('饮水',flock.watered?'已添满饮水':'今天还没添水',
       action('给鹅苑添水','gooseCare',{value:'water',disabled:!accessible||flock.watered}))+
     row('鹅窝','待捡 '+flock.nest+' 枚 · 已入库 '+flock.eggs+' 枚',
       action('捡鹅蛋','gooseCare',{value:'collect',disabled:!accessible||!flock.nest,primary:!!flock.nest}))+
-    row('合格照料日',flock.careDays+' 天 · 喂食和添水齐备，每累计 3 天共产 2 枚鹅蛋')+
+    row('合格照料日',flock.careDays+' 天 · 喂食和添水齐备，每累计 3 天，每只成年母鹅产 1 枚蛋')+
     gooseOrderRow(game,ui);
+}
+
+const fertileEggRows=(game,{row,action},atDoor)=>!N.nurseryBuilt(game)?'':
+  Object.entries(N.poultrySpecies).map(([kind,species])=>row('受精'+species.name+'蛋',
+    '阿棠代邻场供货 · '+species.price+' 金币 · 已领取 '+game.nursery.eggs[kind]+' 枚',
+    action('领取受精'+species.name+'蛋','fertileEgg',{value:kind,disabled:!atDoor||!species.built(game)||game.coins<species.price}))).join('');
+
+export function nurseryPanel(game,ui,{remote=false}={}){
+  const {row,action,stack}=ui;
+  if(!N.nurseryUnlocked(game))return '<p>交付第一篮鹅蛋后，才可建造松林孵化间。</p>';
+  const data=game.nursery;
+  if(!data.built){
+    const balance=N.nurserySite.cost-data.deposit;
+    return '<p>孵化间可照料鸡、鸭和鹅。完工后有两个育幼位，并领取两份禽粮。</p>'+
+      row('松林孵化间',(data.deposit?'已付 '+data.deposit+' · 尾款 ':'造价 ')+balance+' 金币',
+        action(data.deposit?'付尾款建成':'建造孵化间','buildNursery',{disabled:game.coins<balance,primary:true}))+
+      stack(...(data.deposit?[]:[action('先付 190 金币订金','buildNursery',{value:'deposit',disabled:game.coins<190})]),
+        action('前往孵化间工地','walkNursery'));
+  }
+  const accessible=!remote&&N.nearNursery(game);
+  const eggs=N.untendedBirds(game,'egg').length,chicks=N.untendedBirds(game,'chick').length;
+  return '<p>育幼位 '+N.nurseryUsed(game)+' / '+N.nurseryCapacity+'。每放入一枚受精蛋，就同时预留一个对应禽栏位和一个育幼位。</p>'+
+    stack(...(accessible?[]:[action('前往松林孵化间','walkNursery',{primary:true})]),action('去阿棠处领受精蛋','fertileEggTrip'))+
+    (data.birds.length?row('今日照料','待照看 '+eggs+' 枚蛋 · 待照料 '+chicks+' 只幼禽 · 禽粮 '+game.chickens.feed+' 份')+
+      stack(action('照看孵化箱','tendNursery',{value:'egg',disabled:!accessible||!eggs,primary:!!eggs}),
+        action('喂幼禽并添水','tendNursery',{value:'chick',disabled:!accessible||!chicks||!game.chickens.feed,primary:!!chicks}),
+        ...(!game.chickens.feed&&chicks?[action('去阿棠处买禽粮','poultryFeedTrip')]:[])):'')+
+    Object.entries(N.poultrySpecies).map(([kind,species])=>{
+      const reason=N.placementReason(game,kind);
+      return row('受精'+species.name+'蛋',
+        '库存 '+data.eggs[kind]+' 枚 · '+species.name+'栏 '+N.flockUsed(game,kind)+' / '+species.capacity+
+        ' 位 · 孵化 '+species.hatch+' 天 · 育幼 '+species.young+' 天'+(reason?' · '+reason:''),
+        action('放入'+species.name+'蛋','setFertileEgg',{value:kind,disabled:!accessible||!!reason}));
+    }).join('')+
+    data.birds.map(bird=>{
+      const species=N.poultrySpecies[bird.kind];
+      const stage={egg:'孵化中',chick:'幼禽',young:'青年',adult:'成年'}[bird.stage];
+      const total={egg:species.hatch,chick:species.young,young:3}[bird.stage];
+      const details=stage+(total?' '+bird.progress+' / '+total+' 个照料日':'')+
+        (['egg','chick'].includes(bird.stage)?' · '+(bird.tendedDay===game.day?'今天已照料':'预留'+species.name+'栏位'):
+          ' · 已入住'+species.name+'栏')+(bird.bornDay?' · 第 '+bird.bornDay+' 天出生':'');
+      return row(bird.name,details+' · 亲代来源 '+bird.parents);
+    }).join('');
 }
 
 export function shopPanel(game,tab,ui,indoors=false,greeting=''){
@@ -200,7 +244,7 @@ export function shopPanel(game,tab,ui,indoors=false,greeting=''){
     '<div class="section-switch" data-supply="'+game.free+'" aria-label="商店柜台">'+Object.entries(shopLabels).filter(([id])=>id!=='supply'||game.free).map(([id,name])=>
       '<button type="button" data-action="shopTab" data-value="'+id+'" aria-pressed="'+(tab===id)+'">'+name+'</button>').join('')+'</div>';
   if(tab==='supply'&&game.free)return top+supplyPanel(game,ui,true);
-  if(tab==='buy')return top+(poultry.coopBuilt(game)?row('基础禽粮','库存 '+game.chickens.feed+' 份 · '+poultry.feedPrice+' 金币 / 份',
+  if(tab==='buy')return top+fertileEggRows(game,ui,atDoor)+(poultry.coopBuilt(game)?row('基础禽粮','库存 '+game.chickens.feed+' 份 · '+poultry.feedPrice+' 金币 / 份',
     action('买禽粮','buyChickenFeed',{disabled:!atDoor||game.coins<poultry.feedPrice})): '')+F.cropEntries.map(([id,crop])=>{
     const reason=F.cropAccess(game,id);
     const count=Math.min(99,Math.floor(game.coins/crop.cost));

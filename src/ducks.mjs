@@ -1,4 +1,4 @@
-import {canLetOut,coopBuilt,coopUnlocked,payPoultryConstruction} from './chickens.mjs?v=0.6.2';
+import {canLetOut,coopBuilt,coopUnlocked,payPoultryConstruction} from './chickens.mjs?v=0.6.3';
 import {nearShop} from './farming.mjs';
 import {rainedToday} from './daylight.mjs';
 
@@ -19,14 +19,14 @@ export function buildDuckYard(game,installment=false){
   if(ducks.built)game.chickens.feed+=3;
   return true;
 }
-export function careForDucks(game,action){
+export function careForDucks(game,action,feedCost=1){
   if(!duckYardBuilt(game)||!nearDuckYard(game))return '';
   const ducks=game.ducks;
   switch(action){
     case 'feed':
-      if(ducks.fed||!game.chickens.feed)return '';
-      game.chickens.feed--;ducks.fed=true;
-      return '两只母鸭已吃上禽粮。';
+      if(ducks.fed||game.chickens.feed<feedCost)return '';
+      game.chickens.feed-=feedCost;ducks.fed=true;
+      return '鸭群已吃上禽粮。';
     case 'water':
       if(ducks.water===100)return '';
       ducks.water=100;return '浅水池已添满。';
@@ -46,13 +46,13 @@ export function careForDucks(game,action){
     default:return '';
   }
 }
-export function finishDuckDay(game){
+export function finishDuckDay(game,adults=duckCount){
   if(!duckYardBuilt(game))return 0;
   const ducks=game.ducks;
   let eggs=0;
   if(ducks.fed&&pondReady(game)){
     ducks.careDays++;
-    if(ducks.careDays%2===0){eggs=duckCount;ducks.nest+=eggs;}
+    if(ducks.careDays%2===0){eggs=adults;ducks.nest+=eggs;}
   }
   ducks.dirt=Math.min(3,ducks.dirt+(rainedToday(game)?2:1));
   ducks.water=Math.max(0,ducks.water-(game.season===1&&game.weather==='sun'?70:45));

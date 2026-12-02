@@ -303,7 +303,7 @@ canvas{width:100%;height:100%;display:block;touch-action:none;cursor:crosshair}
 }
 .pasture-tag[data-kind=grass]{--mark-fill:var(--well)}
 .pasture-tag[data-kind=water]{--mark-fill:#e4f3ee;--mark-ink:var(--water)}
-.pasture-tag:is([data-kind=land],[data-kind=mushroom],[data-kind=field],[data-kind=shop],[data-kind=patrol],[data-kind=coop],[data-kind=ducks],[data-kind=geese]){
+.pasture-tag:is([data-kind=land],[data-kind=mushroom],[data-kind=field],[data-kind=shop],[data-kind=patrol],[data-kind=coop],[data-kind=ducks],[data-kind=geese],[data-kind=nursery]){
   --mark-fill:var(--control);--mark-ink:var(--bark)
 }
 .pasture-tag[data-forage=low],.pasture-tag[data-forage=empty]{--mark-fill:var(--control);--mark-ink:var(--danger)}
@@ -457,7 +457,7 @@ canvas{width:100%;height:100%;display:block;touch-action:none;cursor:crosshair}
 #save-conflict::backdrop{background:#2e301b85}
 .row-buttons{display:flex;flex-direction:column;gap:.28rem;align-items:stretch}
 .row-buttons button{white-space:nowrap}
-.map-destination[data-kind=geese],.map-destination[data-kind=ducks],.map-destination[data-kind=coop],.map-destination[data-kind=shop],.map-destination[data-kind=field]{--destination-fill:#855b3d;width:33px}
+.map-destination[data-kind=nursery],.map-destination[data-kind=geese],.map-destination[data-kind=ducks],.map-destination[data-kind=coop],.map-destination[data-kind=shop],.map-destination[data-kind=field]{--destination-fill:#855b3d;width:33px}
 #world-map-layer{min-height:34px;max-width:47%;font-size:.81rem}
 #world-map-select{max-width:53%;flex:1}
 @media(hover:none) and (pointer:coarse){
