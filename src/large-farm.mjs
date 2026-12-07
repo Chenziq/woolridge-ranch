@@ -1,6 +1,6 @@
-import {payPoultryConstruction} from './chickens.mjs?v=0.6.5';
-import {cropStock,nearShop,useCropStock} from './farming.mjs?v=0.6.5';
-import {nurseryBuilt} from './nursery.mjs?v=0.6.5';
+import {payPoultryConstruction} from './chickens.mjs?v=0.6.6';
+import {cropStock,nearShop,useCropStock} from './farming.mjs?v=0.6.6';
+import {nurseryBuilt} from './nursery.mjs?v=0.6.6';
 
 export const largeFarmCost=520;
 export const winterSupply={feed:8,wheat:2,eggs:2,reward:140};
@@ -15,7 +15,7 @@ export function buildLargeFarm(game,installment=false){
   return largeFarmUnlocked(game)&&payPoultryConstruction(game,game.largeFarm,largeFarmCost,installment);
 }
 export function reserveWinterFeed(game){
-  if(!largeFarmBuilt(game)||game.largeFarm.reserved||game.chickens.feed<winterSupply.feed)return false;
+  if(!largeFarmBuilt(game)||game.largeFarm.deliveries||game.largeFarm.reserved||game.chickens.feed<winterSupply.feed)return false;
   if(game.season===3&&game.largeFarm.lastWinter===game.day-game.seasonDay+1)return false;
   game.chickens.feed-=winterSupply.feed;
   game.largeFarm.reserved={day:game.day,count:winterSupply.feed};
@@ -37,7 +37,7 @@ export function winterOffer(game){
     {name:'鸡蛋',stock:game.chickens.eggs,count:winterSupply.eggs,unit:'枚'},
   ];
   return {winter,start,done,items:items,deliveries,crossSeason,
-    ready:winter&&!done&&items.every(item=>item.stock>=item.count)};
+    ready:!deliveries&&winter&&!done&&items.every(item=>item.stock>=item.count)};
 }
 export function deliverWinterSupply(game){
   const offer=winterOffer(game);
@@ -49,6 +49,7 @@ export function deliverWinterSupply(game){
   plan.reserved=null;
   plan.lastWinter=offer.start;
   plan.deliveries++;
+  if(plan.seasonal)plan.seasonal.firstWinter=true;
   game.coins+=winterSupply.reward;
   return winterSupply.reward;
 }

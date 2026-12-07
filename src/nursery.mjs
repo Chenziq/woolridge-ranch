@@ -1,7 +1,7 @@
-import {coopBuilt,coopCapacity,henCount,payPoultryConstruction} from './chickens.mjs?v=0.6.5';
-import {duckYardBuilt,duckCapacity,duckCount,pondReady} from './ducks.mjs?v=0.6.5';
-import {gooseYardBuilt,gooseYardUnlocked,gooseCapacity,gooseCount} from './geese.mjs?v=0.6.5';
-import {nearShop} from './farming.mjs?v=0.6.5';
+import {coopBuilt,coopCapacity,henCount,payPoultryConstruction} from './chickens.mjs?v=0.6.6';
+import {duckYardBuilt,duckCapacity,duckCount,pondReady} from './ducks.mjs?v=0.6.6';
+import {gooseYardBuilt,gooseYardUnlocked,gooseCapacity,gooseCount} from './geese.mjs?v=0.6.6';
+import {nearShop} from './farming.mjs?v=0.6.6';
 
 export const nurserySite={name:'松林孵化间',x:13,z:47.2,halfX:2.55,halfZ:2.15,door:{x:13,z:44.2},cost:380};
 export const nurseryCapacity=2;

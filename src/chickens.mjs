@@ -1,6 +1,7 @@
+import {freeEggStock} from './seasonal-stock.mjs';
 import {collectLitter} from './compost.mjs';
 // The reserved site sits on the east approach to the southern bridge.
-import {cropStock,nearShop,useCropStock} from './farming.mjs';
+import {cropStock,nearShop,useCropStock} from './farming.mjs?v=0.6.6';
 import {currentWeather,duskStart,ranchMinute} from './daylight.mjs';
 
 export const coop={name:'松林鸡舍',x:2.7,z:38,halfX:3.1,halfZ:2.6,door:{x:2.7,z:34.6},cost:180};
@@ -29,7 +30,7 @@ export function buildCoop(game,installment=false){
 }
 export const canLetOut=game=>ranchMinute(game)>=8*60&&ranchMinute(game)<duskStart&&['sun','cloud'].includes(currentWeather(game));
 export const chickensOutside=game=>coopBuilt(game)&&game.chickens.door&&canLetOut(game);
-export const eggOrderReady=game=>coopBuilt(game)&&!game.chickens.orderDone&&game.chickens.careDays>=2&&game.chickens.eggs>=eggOrderCount;
+export const eggOrderReady=game=>coopBuilt(game)&&!game.chickens.orderDone&&game.chickens.careDays>=2&&freeEggStock(game,'chicken')>=eggOrderCount;
 
 export function careForChickens(game,action,feedCost=1,actor=game.player){
   if(!coopBuilt(game)||!nearCoop(game,actor))return '';
@@ -96,7 +97,7 @@ export function deliverEggOrder(game){
 export function sellChickenEgg(game){
   if(!coopBuilt(game)||!nearShop(game))return false;
   const flock=game.chickens;
-  if(flock.eggs<=(flock.orderDone?0:eggOrderCount))return false;
+  if(freeEggStock(game,'chicken')<=(flock.orderDone?0:eggOrderCount))return false;
   flock.eggs--;game.coins+=eggPrice;
   return true;
 }

@@ -1,18 +1,19 @@
-import * as large from './large-farm.mjs';
+import * as pineSupply from './seasonal-supply.mjs';
+import * as large from './large-farm.mjs?v=0.6.6';
 import * as compost from './compost.mjs';
-import * as nursery from './nursery.mjs?v=0.6.5';
-import * as geese from './geese.mjs?v=0.6.5';
-import * as ducks from './ducks.mjs?v=0.6.5';
-import * as poultry from './chickens.mjs?v=0.6.5';
-import * as gameApi from './game.mjs?v=0.6.5';
+import * as nursery from './nursery.mjs?v=0.6.6';
+import * as geese from './geese.mjs?v=0.6.6';
+import * as ducks from './ducks.mjs?v=0.6.6';
+import * as poultry from './chickens.mjs?v=0.6.6';
+import * as gameApi from './game.mjs?v=0.6.6';
 import {construct,pending,profile,ready,objective,ranks,chapterChecklist} from './campaign.mjs';
-import {createWorld} from './world.mjs?v=0.6.5';
-import {createMinimap} from './minimap.mjs?v=0.6.5';
-import * as farm from './farming.mjs?v=0.6.5';
-import * as staff from './workers.mjs?v=0.6.5';
+import {createWorld} from './world.mjs?v=0.6.6';
+import {createMinimap} from './minimap.mjs?v=0.6.6';
+import * as farm from './farming.mjs?v=0.6.6';
+import * as staff from './workers.mjs?v=0.6.6';
 import * as enclosure from './enclosure.mjs';
-import {chickenOrderRow,chickenPanel,duckOrderRow,duckPanel,gooseOrderRow,goosePanel,nurseryPanel,compostPanel,largeFarmPanel,batchFeedPanel,winterSupplyPanel,crewPanel,diaryShopOrder,enclosureConditions,enclosurePanel,farmPanel,fieldStatus,shopConversation,shopPanel,supplyPanel,workerStatus} from './farm-ui.mjs?v=0.6.5';
-import {deliverSupply,supplyPlan} from './supply.mjs';
+import {chickenOrderRow,chickenPanel,duckOrderRow,duckPanel,gooseOrderRow,goosePanel,nurseryPanel,compostPanel,largeFarmPanel,batchFeedPanel,winterSupplyPanel,crewPanel,diaryShopOrder,enclosureConditions,enclosurePanel,farmPanel,fieldStatus,shopConversation,shopPanel,supplyPanel,workerStatus} from './farm-ui.mjs?v=0.6.6';
+import {deliverSupply,supplyPlan} from './supply.mjs?v=0.6.6';
 import {activePatrol,clearPatrolSite,nearPatrolSite,patrolReward,patrolSitePending,patrolSites} from './patrol.mjs';
 import {clockProgress,currentWeather,dayStart,duskStart,formatRanchTime,isNight,nightForecast,nightStart,ranchLight,ranchMinute} from './daylight.mjs';
 import {createRanchAudio} from './audio.mjs?v=0.6.5';
@@ -89,7 +90,7 @@ const gooseDiaryPage=()=>duckDiaryPage()+1;
 const nurseryDiaryPage=()=>gooseDiaryPage()+1;
 const largeFarmDiaryPage=()=>nurseryDiaryPage()+1;
 const diaryLength=()=>coopDiaryPage()+Number(poultry.coopUnlocked(game))+Number(ducks.duckYardUnlocked(game))+Number(geese.gooseYardUnlocked(game))+Number(nursery.nurseryUnlocked(game))+Number(large.largeFarmUnlocked(game));
-const releaseVersion='0.6.5';
+const releaseVersion='0.6.6';
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
 const openingScenes=[
   {title:'沿溪而来',story:'你沿着溪流走进山谷，来接手一座空置的老牧场。',
@@ -802,6 +803,8 @@ function renderPanel(){
     stack(action('重看开场','replayOpening'))+
     '<section class="settings-about" aria-label="开发者信息"><h3>开发者信息</h3><dl><div><dt>开发协作</dt><dd>Codex</dd></div><div><dt>3D 引擎</dt><dd>Three.js</dd></div><div><dt>当前版本</dt><dd><strong>v'+releaseVersion+'</strong></dd></div></dl></section>'+
     '<details class="settings-section" open><summary>更新日志</summary><strong class="release-version">v'+releaseVersion+'</strong><ul>'+
+    '<li>首单冬季供货后开放四季订单，日记可查看下季预告并提前备货。</li></ul>'+
+    '<strong class="release-version">v0.6.5</strong><ul>'+
     '<li>青年禽和首次施肥完成后可扩建松林大农场，开放饲料田、批量磨粮和冬季供货。</li></ul>'+
     '<strong class="release-version">v0.6.4</strong><ul>'+
     '<li>建成孵化间后可雇禽务帮工，并把旧铺料堆肥后施给农田。</li></ul>'+
@@ -1104,7 +1107,8 @@ function advance(acceptWork=false,automatic=false){
   const nurseryNote=nursery.birdsIn(game,'egg').length<previousHatches?'有幼禽在孵化间破壳了。':
     nursery.birdsIn(game,'young').length>previousYouth?'有幼禽长到青年，已入住对应禽栏。':'';
   const compostNote=game.compost.stock>previousCompost?'有一份堆肥已熟成。':'';
-  const winterNote=previousSeason!==3&&game.season===3&&large.largeFarmBuilt(game)?'松林冬季供货已开放。':'';
+  const winterNote=previousSeason===game.season?'':pineSupply.pineSupplyUnlocked(game)?'松林四季供货已换单，可打开日记本查看。':
+    game.season===3&&large.largeFarmBuilt(game)?'松林冬季供货已开放。':'';
   const morning=[message,chickenNote,duckNote,gooseNote,nurseryNote,compostNote,winterNote].filter(Boolean).join(' ');
   if(automatic)notify('第 '+game.day+' 天开始了。'+morning);
   else startDawn(morning);
@@ -1137,6 +1141,24 @@ function runAction(name,v){
       result=large.buildLargeFarm(game,v==='deposit');
       if(result){message=large.largeFarmBuilt(game)?'松林大农场完工。两块饲料田和三座扩建禽栏已开放。':'已支付大农场订金。';logNote(message);}
       break;
+    case 'reservePineSupply':
+      result=pineSupply.reservePineSupply(game,v==='next'?v:id);
+      if(result)message='已按订单预留现有库存。';
+      break;
+    case 'releasePineSupply':
+      result=pineSupply.releasePineSupply(game,v==='next'?v:id);
+      if(result)message='已释放这单的预留库存。';
+      break;
+    case 'pineSupplyTrip':
+      if(!pineSupply.pineSupplyOffers(game).some(offer=>offer.start===id&&offer.ready))return;
+      shopTab='supply';goToDestination('shop');return;
+    case 'deliverPineSupply':{
+      const offer=pineSupply.pineSupplyOffers(game).find(order=>order.start===id);
+      const earned=panel==='counter'&&pineSupply.deliverPineSupply(game,id);
+      result=Boolean(earned);
+      if(result){message='已交付「'+offer.name+'」，收入 '+earned+' 金币。';logNote(message);}
+      break;
+    }
     case 'reserveWinterFeed':
       result=large.reserveWinterFeed(game);
       if(result){message='已预留 '+large.winterSupply.feed+' 份冬季供货禽粮。';logNote(message);}
@@ -1151,7 +1173,7 @@ function runAction(name,v){
     case 'deliverWinterSupply':{
       const earned=panel==='counter'&&large.deliverWinterSupply(game);
       result=Boolean(earned);
-      if(result){message='松林冬季供货已交付，收入 '+earned+' 金币。';logNote(message);}
+      if(result){message='松林冬季供货已交付，收入 '+earned+' 金币。四季供货已开放。';logNote(message);}
       break;
     }
     case 'openCompost':openPanel('compost');return;

@@ -581,3 +581,6 @@ body[data-scene] .playfield>:not(#world):not(#fallback){visibility:hidden}
 }
 
 .pasture-tag[data-alert] svg,.map-destination[data-alert]{background:#e3ac5d;color:#362610;border-color:#513719}
+
+.supply-plan+.pine-supply,.pine-supply+.supply-plan{margin-top:.65rem}
+.pine-supply .supply-stock dd{font-size:.79rem}

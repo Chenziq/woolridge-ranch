@@ -1,7 +1,8 @@
-import {canLetOut,payPoultryConstruction} from './chickens.mjs?v=0.6.5';
-import {duckYardBuilt,duckYardUnlocked} from './ducks.mjs?v=0.6.5';
+import {freeEggStock} from './seasonal-stock.mjs';
+import {canLetOut,payPoultryConstruction} from './chickens.mjs?v=0.6.6';
+import {duckYardBuilt,duckYardUnlocked} from './ducks.mjs?v=0.6.6';
 import {dayStart,duskStart,isNight,ranchMinute} from './daylight.mjs';
-import {nearShop} from './farming.mjs';
+import {nearShop} from './farming.mjs?v=0.6.6';
 
 export const gooseYard={name:'林缘鹅苑',x:5.2,z:48.5,halfX:3.4,halfZ:2.75,door:{x:5.2,z:44.8},cost:310};
 export const gooseCount=2,gooseCapacity=4,gooseOrderCount=2,gooseOrderReward=49,gooseEggPrice=21;
@@ -79,14 +80,14 @@ export function finishGooseDay(game,adults=gooseCount){
   flock.fed=false;flock.watered=false;flock.door=false;
   return eggs;
 }
-export const gooseOrderReady=game=>gooseYardBuilt(game)&&!game.geese.orderDone&&game.geese.roundups>=2&&game.geese.eggs>=gooseOrderCount;
+export const gooseOrderReady=game=>gooseYardBuilt(game)&&!game.geese.orderDone&&game.geese.roundups>=2&&freeEggStock(game,'goose')>=gooseOrderCount;
 export function deliverGooseOrder(game){
   if(!nearShop(game)||!gooseOrderReady(game))return false;
   game.geese.eggs-=gooseOrderCount;game.geese.orderDone=true;game.coins+=gooseOrderReward;
   return true;
 }
 export function sellGooseEgg(game){
-  if(!gooseYardBuilt(game)||!nearShop(game)||game.geese.eggs<=(game.geese.orderDone?0:gooseOrderCount))return false;
+  if(!gooseYardBuilt(game)||!nearShop(game)||freeEggStock(game,'goose')<=(game.geese.orderDone?0:gooseOrderCount))return false;
   game.geese.eggs--;game.coins+=gooseEggPrice;
   return true;
 }

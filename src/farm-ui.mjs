@@ -1,13 +1,15 @@
-import * as large from './large-farm.mjs';
+import {pineSupplyOffers,pineSupplyUnlocked} from './seasonal-supply.mjs';
+import {freeEggStock} from './seasonal-stock.mjs';
+import * as large from './large-farm.mjs?v=0.6.6';
 import * as compost from './compost.mjs';
-import * as N from './nursery.mjs?v=0.6.5';
-import * as geese from './geese.mjs?v=0.6.5';
-import * as ducks from './ducks.mjs?v=0.6.5';
-import * as poultry from './chickens.mjs?v=0.6.5';
-import * as F from './farming.mjs?v=0.6.5';
-import * as W from './workers.mjs?v=0.6.5';
+import * as N from './nursery.mjs?v=0.6.6';
+import * as geese from './geese.mjs?v=0.6.6';
+import * as ducks from './ducks.mjs?v=0.6.6';
+import * as poultry from './chickens.mjs?v=0.6.6';
+import * as F from './farming.mjs?v=0.6.6';
+import * as W from './workers.mjs?v=0.6.6';
 import * as E from './enclosure.mjs';
-import {supplyPlan,supplyStages} from './supply.mjs';
+import {supplyPlan,supplyStages} from './supply.mjs?v=0.6.6';
 
 const fieldNames={till:'开垦',sow:'播种',water:'浇水',harvest:'收获'};
 const seasons=['春','夏','秋','冬'];
@@ -86,6 +88,7 @@ export function batchFeedPanel(game,{row,stack,action}){
 }
 
 export function winterSupplyPanel(game,{row,stack,action},indoors=false){
+  if(pineSupplyUnlocked(game))return pineSupplyPanel(game,{stack,action},indoors);
   const offer=large.winterOffer(game);
   if(!offer)return '';
   const {feed,reward}=large.winterSupply;
@@ -101,6 +104,25 @@ export function winterSupplyPanel(game,{row,stack,action},indoors=false){
       indoors?action('交付冬季供货','deliverWinterSupply',{disabled:!offer.ready||!F.nearShop(game),primary:true}):
         action('前往商店','winterSupplyTrip',{disabled:!offer.ready,primary:true})))+
     '<p>预留的禽粮单独保管，喂养和帮工使用共享库存。</p></section>';
+}
+
+function pineSupplyPanel(game,{stack,action},indoors){
+  return pineSupplyOffers(game).map(offer=>{
+    if(offer.legacy)return '<section class="supply-plan"><h3>首单冬季供货</h3><p class="supply-timing">已交付 · 松林四季供货已开放。</p></section>';
+    const schedule=offer.start===null?'年检后确定开始日和截止日。':
+      (offer.preview?'第 '+offer.start+' 天开放 · ':'')+'截止第 '+offer.through+' 天结束前';
+    const controls=offer.done?'':stack(
+      action('预留现有库存','reservePineSupply',{value:offer.key,disabled:!offer.canReserve}),
+      ...(offer.canRelease?[action('释放备货','releasePineSupply',{value:offer.key})]:[]),
+      ...(offer.preview?[]:[action(indoors?'交付四季供货':'前往商店',indoors?'deliverPineSupply':'pineSupplyTrip',
+        {value:offer.start,disabled:!offer.ready,primary:true})]));
+    return '<section class="supply-plan pine-supply"><h3>'+(offer.preview?'下季预告 · ':'本季订单 · ')+offer.seasonName+' '+offer.name+'</h3>'+
+      '<p class="supply-timing">'+schedule+(offer.done?' · 本季已交付':'')+'</p>'+
+      '<dl class="supply-stock">'+offer.lines.map(line=>'<div data-ready="'+(offer.done||line.held+line.free>=line.count)+'"><dt>'+
+        line.name+' '+line.count+line.unit+'</dt><dd>'+(offer.done?'已交付':'预留 '+line.held+' · 可用 '+line.free)+'</dd></div>').join('')+'</dl>'+
+      '<div class="supply-payment"><strong>'+offer.reward+' 金币</strong><span>交付报酬</span></div>'+controls+
+      (offer.canRelease?'<p>预留品保留至订单截止，期间不可出售或加工。</p>':'')+'</section>';
+  }).join('');
 }
 
 export function largeFarmPanel(game,ui){
@@ -321,16 +343,17 @@ export function shopPanel(game,tab,ui,indoors=false,greeting=''){
       return amount?row(crop.name,'库存 '+amount+' 份 · '+crop.price+' 金币 / 份')+tradeForm('sell',id,amount,crop.price,!atDoor):'';
     }).join('');
     const eggs=game.chickens;
-    const sellable=eggs.eggs>(eggs.orderDone?0:poultry.eggOrderCount);
-    const duckEggs=game.ducks?.eggs??0;
+    const freeEggs=freeEggStock(game,'chicken');
+    const sellable=freeEggs>(eggs.orderDone?0:poultry.eggOrderCount);
+    const duckEggs=freeEggStock(game,'duck');
     const sellableDuck=duckEggs>(game.ducks?.orderDone?0:ducks.duckOrderCount);
-    const gooseEggs=game.geese?.eggs??0;
+    const gooseEggs=freeEggStock(game,'goose');
     const sellableGoose=gooseEggs>(game.geese?.orderDone?0:geese.gooseOrderCount);
     return top+gooseOrderRow(game,ui,true)+duckOrderRow(game,ui,true)+(geese.gooseYardBuilt(game)?row('出售剩余鹅蛋',
-      '库存 '+gooseEggs+' 枚 · '+geese.gooseEggPrice+' 金币 / 枚',
+      '可售 '+gooseEggs+' 枚 · '+geese.gooseEggPrice+' 金币 / 枚',
       action('卖 1 枚鹅蛋','sellGooseEgg',{disabled:!atDoor||!sellableGoose})): '')+chickenOrderRow(game,ui,true)+(ducks.duckYardBuilt(game)?row('出售剩余鸭蛋',
-      '库存 '+duckEggs+' 枚 · '+ducks.duckEggPrice+' 金币 / 枚',
-      action('卖 1 枚鸭蛋','sellDuckEgg',{disabled:!atDoor||!sellableDuck})): '')+(poultry.coopBuilt(game)?row('出售剩余鸡蛋','库存 '+eggs.eggs+' 枚 · '+poultry.eggPrice+' 金币 / 枚',
+      '可售 '+duckEggs+' 枚 · '+ducks.duckEggPrice+' 金币 / 枚',
+      action('卖 1 枚鸭蛋','sellDuckEgg',{disabled:!atDoor||!sellableDuck})): '')+(poultry.coopBuilt(game)?row('出售剩余鸡蛋','可售 '+freeEggs+' 枚 · '+poultry.eggPrice+' 金币 / 枚',
       action('卖 1 枚','sellChickenEgg',{disabled:!atDoor||!sellable})): '')+(offer?row('商店收购单',F.crops[offer.id].name+' '+offer.count+' 份 · 共 '+(offer.count*offer.price)+' 金币 · '+orderDeadline(offer),
       action(offer.done?'已交付':'交付','cropOrder',{value:offer.id,disabled:!atDoor||offer.done||F.cropStock(game,offer.id)<offer.count})): '')+
       (inventory||'<p>谷仓还没有可出售的作物。</p>');

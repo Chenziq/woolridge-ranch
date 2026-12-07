@@ -1,16 +1,18 @@
-import {initializeLargeFarm,largeFarmBuilt} from './large-farm.mjs';
+import {expirePineSupply,initializePineSupply} from './seasonal-supply.mjs';
+import {freeSeasonDays} from './seasonal-stock.mjs';
+import {initializeLargeFarm,largeFarmBuilt} from './large-farm.mjs?v=0.6.6';
 import {finishCompost,initializeCompost} from './compost.mjs';
-import {finishNurseryDay,flockAdults,initializeNursery,nurseryBuilt,nurserySite,poultrySpecies} from './nursery.mjs';
-import {checkGooseNight,finishGooseDay,gooseAlert,gooseYard,gooseYardBuilt,initializeGeese} from './geese.mjs?v=0.6.5';
-import {duckYard,duckYardBuilt,finishDuckDay,initializeDucks} from './ducks.mjs?v=0.6.5';
-import {coop,coopBuilt,finishChickenDay,initializeChickens} from './chickens.mjs?v=0.6.5';
+import {finishNurseryDay,flockAdults,initializeNursery,nurseryBuilt,nurserySite,poultrySpecies} from './nursery.mjs?v=0.6.6';
+import {checkGooseNight,finishGooseDay,gooseAlert,gooseYard,gooseYardBuilt,initializeGeese} from './geese.mjs?v=0.6.6';
+import {duckYard,duckYardBuilt,finishDuckDay,initializeDucks} from './ducks.mjs?v=0.6.6';
+import {coop,coopBuilt,finishChickenDay,initializeChickens} from './chickens.mjs?v=0.6.6';
 import {profile,ready} from './campaign.mjs';
 import {markGrazing,pastureDistance,pastureGridSize,recoverGrazing} from './pasture-growth.mjs';
 import {advanceWildGrowth,biteWildGrass,createWildGrassLayout,finishWildGrassDay} from './wild-grass.mjs';
 import {sheepBodyReach,sheepFootprint} from './sheep-body.mjs';
-import {advanceFields,giveStarterSeed,initializeFarm,pinCropOrder,shop,farmPlots,cropStock,useCropStock} from './farming.mjs?v=0.6.5';
+import {advanceFields,giveStarterSeed,initializeFarm,pinCropOrder,shop,farmPlots,cropStock,useCropStock} from './farming.mjs?v=0.6.6';
 import {capacityBonus,enclosureLayouts,finishExpansion,gateFor,initializeEnclosure,insidePen,openPenGates,penBounds,restInPen} from './enclosure.mjs';
-import {nextWorkerDay,outstandingShifts,stepWorkers,takeoverWorker,workerSheepDirective,workerWorking} from './workers.mjs?v=0.6.5';
+import {nextWorkerDay,outstandingShifts,stepWorkers,takeoverWorker,workerSheepDirective,workerWorking} from './workers.mjs?v=0.6.6';
 import {startRainPatrol} from './patrol.mjs';
 import {advanceRanchClock,currentWeather,dayEnd,dayStart,duskStart,formatRanchTime,isNight,migrateRanchClock,overnightWeather,ranchLight,ranchMinute,rainedToday,wolfCheckTime} from './daylight.mjs';
 export const seasons = [
@@ -232,6 +234,8 @@ export function newGame(){
   initializeNursery(game);
   initializeCompost(game);
   initializeLargeFarm(game);
+  initializePineSupply(game);
+  expirePineSupply(game);
   initializeFarm(game);
   initializeEnclosure(game);
   return game;
@@ -271,6 +275,8 @@ export function upgradeSave(game){
   initializeNursery(game);
   initializeCompost(game);
   initializeLargeFarm(game);
+  initializePineSupply(game);
+  expirePineSupply(game);
   initializeFarm(game);
   initializeEnclosure(game);
   giveStarterSeed(game);
@@ -852,7 +858,7 @@ function weatherAtDawn(game){
   if(game.season===1)return summerWeather[(game.seasonDay-1)%summerWeather.length];
   return ['rain','cloud','sun'][game.day%3];
 }
-export const freeSeasonDays=7;
+export {freeSeasonDays};
 function nextSeasonDay(game){
   return game.free&&game.seasonDay>=freeSeasonDays
     ?{season:(game.season+1)%seasons.length,seasonDay:1}
@@ -876,7 +882,7 @@ function rankEvent(game){
 }
 export function promote(game){
   if(!ready(game))return false;
-  if(game.rank===12){game.free=true;game.seasonDay=1;return true;}
+  if(game.rank===12){game.free=true;game.seasonDay=1;expirePineSupply(game);return true;}
   pinCropOrder(game);
   game.rank++;game.task=task();
   if([4,7,10].includes(game.rank)){
@@ -966,6 +972,7 @@ export function evening(game,{automatic=false}={}){
   if(game.season!==next.season)game.soilDryness=0;
   Object.assign(game,next);
   game.day++;game.task.days++;
+  expirePineSupply(game);
   if(finishCompost(game))recordDiary(game,'堆肥已熟成，获得 1 份，可在农田施用');
   pinCropOrder(game);
   game.weather=weatherAtDawn(game);

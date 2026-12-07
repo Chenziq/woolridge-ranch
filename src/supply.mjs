@@ -1,4 +1,4 @@
-import {cropStock,crops,nearShop,pinCropOrder,useCropStock} from './farming.mjs';
+import {cropStock,crops,nearShop,pinCropOrder,useCropStock} from './farming.mjs?v=0.6.6';
 import {freeSeasonDays,recordDiary,seasons} from './game.mjs';
 
 export const supplyStages=[

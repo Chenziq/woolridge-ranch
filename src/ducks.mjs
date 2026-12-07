@@ -1,5 +1,6 @@
-import {canLetOut,coopBuilt,coopUnlocked,payPoultryConstruction} from './chickens.mjs?v=0.6.5';
-import {nearShop} from './farming.mjs';
+import {freeEggStock} from './seasonal-stock.mjs';
+import {canLetOut,coopBuilt,coopUnlocked,payPoultryConstruction} from './chickens.mjs?v=0.6.6';
+import {nearShop} from './farming.mjs?v=0.6.6';
 import {rainedToday} from './daylight.mjs';
 
 export const duckYard={name:'溪边鸭栏',x:1.6,z:26.9,halfX:3.1,halfZ:2.65,door:{x:1.6,z:30.4},cost:240};
@@ -59,14 +60,14 @@ export function finishDuckDay(game,adults=duckCount){
   ducks.fed=false;ducks.door=false;
   return eggs;
 }
-export const duckOrderReady=game=>duckYardBuilt(game)&&!game.ducks.orderDone&&game.ducks.eggs>=duckOrderCount;
+export const duckOrderReady=game=>duckYardBuilt(game)&&!game.ducks.orderDone&&freeEggStock(game,'duck')>=duckOrderCount;
 export function deliverDuckOrder(game){
   if(!nearShop(game)||!duckOrderReady(game))return false;
   game.ducks.eggs-=duckOrderCount;game.ducks.orderDone=true;game.coins+=duckOrderReward;
   return true;
 }
 export function sellDuckEgg(game){
-  if(!duckYardBuilt(game)||!nearShop(game)||game.ducks.eggs<=(game.ducks.orderDone?0:duckOrderCount))return false;
+  if(!duckYardBuilt(game)||!nearShop(game)||freeEggStock(game,'duck')<=(game.ducks.orderDone?0:duckOrderCount))return false;
   game.ducks.eggs--;game.coins+=duckEggPrice;
   return true;
 }

@@ -1,9 +1,9 @@
-import {coop,coopBuilt,careForChickens} from './chickens.mjs?v=0.6.5';
-import {duckYard,duckYardBuilt,careForDucks} from './ducks.mjs?v=0.6.5';
-import {gooseYard,gooseYardBuilt,careForGeese} from './geese.mjs?v=0.6.5';
-import {flockFeedCost,nurseryBuilt} from './nursery.mjs?v=0.6.5';
+import {coop,coopBuilt,careForChickens} from './chickens.mjs?v=0.6.6';
+import {duckYard,duckYardBuilt,careForDucks} from './ducks.mjs?v=0.6.6';
+import {gooseYard,gooseYardBuilt,careForGeese} from './geese.mjs?v=0.6.6';
+import {flockFeedCost,nurseryBuilt} from './nursery.mjs?v=0.6.6';
 import {duskStart} from './daylight.mjs';
-import {shop,cropAccess,farmPlot,farmAccess,fieldCost,fieldActionReason,performFieldAction,isRipe} from './farming.mjs?v=0.6.5';
+import {shop,cropAccess,farmPlot,farmAccess,fieldCost,fieldActionReason,performFieldAction,isRipe} from './farming.mjs?v=0.6.6';
 import {restInPen} from './enclosure.mjs';
 
 export const jobs={pasture:{name:'放牧帮工',wage:12},farm:{name:'农事帮工',wage:10},poultry:{name:'禽务帮工',wage:12}};

@@ -1,3 +1,4 @@
+import {heldForOrders} from './seasonal-stock.mjs';
 import {compostUnlocked} from './compost.mjs';
 import {rainedToday} from './daylight.mjs';
 export const shop={name:'溪谷商店',x:-36.5,z:-6,halfX:3.2,halfZ:2.3,door:{x:-36.5,z:-2.4}};
@@ -68,7 +69,10 @@ export function buySeeds(game,id,count){
   game.farm.seeds[id]+=count;
   return '';
 }
-export const cropStock=(game,id)=>game.farm.batches.reduce((sum,batch)=>sum+(!id||batch.crop===id?batch.remaining:0),0);
+export const cropStock=(game,id)=>{
+  const total=game.farm.batches.reduce((sum,batch)=>sum+(!id||batch.crop===id?batch.remaining:0),0);
+  return id?Math.max(0,total-heldForOrders(game,id)):total;
+};
 export const cropCapacity=game=>game.farm.warehouse?48:24;
 export const fieldCost=(game,plot)=>!plot.land&&!game.farm.firstPlot?0:plot.cost;
 export const harvestQuantity=field=>Math.max(1,crops[field.crop].yield-field.loss)+Number(Boolean(field.composted));
