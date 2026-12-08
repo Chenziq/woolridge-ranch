@@ -1,18 +1,18 @@
-import * as pineSupply from './seasonal-supply.mjs';
+import * as pineSupply from './seasonal-supply.mjs?v=0.6.7';
 import * as large from './large-farm.mjs?v=0.6.6';
 import * as compost from './compost.mjs';
 import * as nursery from './nursery.mjs?v=0.6.6';
 import * as geese from './geese.mjs?v=0.6.6';
 import * as ducks from './ducks.mjs?v=0.6.6';
 import * as poultry from './chickens.mjs?v=0.6.6';
-import * as gameApi from './game.mjs?v=0.6.6';
+import * as gameApi from './game.mjs?v=0.6.7';
 import {construct,pending,profile,ready,objective,ranks,chapterChecklist} from './campaign.mjs';
-import {createWorld} from './world.mjs?v=0.6.6';
-import {createMinimap} from './minimap.mjs?v=0.6.6';
+import {createWorld} from './world.mjs?v=0.6.7';
+import {createMinimap} from './minimap.mjs?v=0.6.7';
 import * as farm from './farming.mjs?v=0.6.6';
 import * as staff from './workers.mjs?v=0.6.6';
 import * as enclosure from './enclosure.mjs';
-import {chickenOrderRow,chickenPanel,duckOrderRow,duckPanel,gooseOrderRow,goosePanel,nurseryPanel,compostPanel,largeFarmPanel,batchFeedPanel,winterSupplyPanel,crewPanel,diaryShopOrder,enclosureConditions,enclosurePanel,farmPanel,fieldStatus,shopConversation,shopPanel,supplyPanel,workerStatus} from './farm-ui.mjs?v=0.6.6';
+import {chickenOrderRow,chickenPanel,duckOrderRow,duckPanel,gooseOrderRow,goosePanel,nurseryPanel,compostPanel,largeFarmPanel,batchFeedPanel,winterSupplyPanel,crewPanel,diaryShopOrder,enclosureConditions,enclosurePanel,farmPanel,fieldStatus,shopConversation,shopPanel,supplyPanel,workerStatus} from './farm-ui.mjs?v=0.6.7';
 import {deliverSupply,supplyPlan} from './supply.mjs?v=0.6.6';
 import {activePatrol,clearPatrolSite,nearPatrolSite,patrolReward,patrolSitePending,patrolSites} from './patrol.mjs';
 import {clockProgress,currentWeather,dayStart,duskStart,formatRanchTime,isNight,nightForecast,nightStart,ranchLight,ranchMinute} from './daylight.mjs';
@@ -90,7 +90,7 @@ const gooseDiaryPage=()=>duckDiaryPage()+1;
 const nurseryDiaryPage=()=>gooseDiaryPage()+1;
 const largeFarmDiaryPage=()=>nurseryDiaryPage()+1;
 const diaryLength=()=>coopDiaryPage()+Number(poultry.coopUnlocked(game))+Number(ducks.duckYardUnlocked(game))+Number(geese.gooseYardUnlocked(game))+Number(nursery.nurseryUnlocked(game))+Number(large.largeFarmUnlocked(game));
-const releaseVersion='0.6.6';
+const releaseVersion='0.6.7';
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
 const openingScenes=[
   {title:'沿溪而来',story:'你沿着溪流走进山谷，来接手一座空置的老牧场。',
@@ -803,6 +803,8 @@ function renderPanel(){
     stack(action('重看开场','replayOpening'))+
     '<section class="settings-about" aria-label="开发者信息"><h3>开发者信息</h3><dl><div><dt>开发协作</dt><dd>Codex</dd></div><div><dt>3D 引擎</dt><dd>Three.js</dd></div><div><dt>当前版本</dt><dd><strong>v'+releaseVersion+'</strong></dd></div></dl></section>'+
     '<details class="settings-section" open><summary>更新日志</summary><strong class="release-version">v'+releaseVersion+'</strong><ul>'+
+    '<li>累计交齐春夏秋冬四种松林订单，可在日记领取年度奖励并解锁进阶供货。</li></ul>'+
+    '<strong class="release-version">v0.6.6</strong><ul>'+
     '<li>首单冬季供货后开放四季订单，日记可查看下季预告并提前备货。</li></ul>'+
     '<strong class="release-version">v0.6.5</strong><ul>'+
     '<li>青年禽和首次施肥完成后可扩建松林大农场，开放饲料田、批量磨粮和冬季供货。</li></ul>'+
@@ -1145,6 +1147,16 @@ function runAction(name,v){
       result=pineSupply.reservePineSupply(game,v==='next'?v:id);
       if(result)message='已按订单预留现有库存。';
       break;
+    case 'claimPineAnnual':{
+      const earned=pineSupply.claimAnnualPineReward(game);
+      result=Boolean(earned);
+      if(result){
+        message='领取年度供货奖励 '+earned+' 金币，松林进阶订单已解锁。';
+        logNote(message);
+        cue='build';
+      }
+      break;
+    }
     case 'releasePineSupply':
       result=pineSupply.releasePineSupply(game,v==='next'?v:id);
       if(result)message='已释放这单的预留库存。';

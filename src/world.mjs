@@ -9,7 +9,7 @@ import {createSheepdog,createShepherd,poseSheepdog,poseShepherd} from './ranch-c
 import {createWeatherView,weatherLook} from './weather-view.mjs';
 import {createPastureVisuals,createWildGrassVisuals} from './pasture-visuals.mjs';
 import {pastureDistance} from './pasture-growth.mjs';
-import {river,seasons,weather,mapBounds,facilities,kennel,grazingPlots,waterPoints,ranchWaterPoints,findWaterPoint,waterOpen,lands,landOpen,regionAt,landLimits,track,meadowGround,terrainPoint as chart,mushroomPlots,mushroomsRipe,watchLampOn,dogWatching} from './game.mjs?v=0.6.6';
+import {river,seasons,weather,mapBounds,facilities,kennel,grazingPlots,waterPoints,ranchWaterPoints,findWaterPoint,waterOpen,lands,landOpen,regionAt,landLimits,track,meadowGround,terrainPoint as chart,mushroomPlots,mushroomsRipe,watchLampOn,dogWatching} from './game.mjs?v=0.6.7';
 import {crops,farmPlots,shop,isRipe,fieldMoisture} from './farming.mjs?v=0.6.6';
 import {enclosureLayouts,mainGate,sideGate} from './enclosure.mjs';
 import {workersPresent} from './workers.mjs?v=0.6.6';

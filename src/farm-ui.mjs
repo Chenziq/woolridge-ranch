@@ -1,4 +1,4 @@
-import {pineSupplyOffers,pineSupplyUnlocked} from './seasonal-supply.mjs';
+import {annualPineReward,pineAnnualProgress,pineSupplyOffers,pineSupplyUnlocked} from './seasonal-supply.mjs?v=0.6.7';
 import {freeEggStock} from './seasonal-stock.mjs';
 import * as large from './large-farm.mjs?v=0.6.6';
 import * as compost from './compost.mjs';
@@ -88,7 +88,7 @@ export function batchFeedPanel(game,{row,stack,action}){
 }
 
 export function winterSupplyPanel(game,{row,stack,action},indoors=false){
-  if(pineSupplyUnlocked(game))return pineSupplyPanel(game,{stack,action},indoors);
+  if(pineSupplyUnlocked(game))return (indoors?'':pineAnnualPanel(game,{stack,action}))+pineSupplyPanel(game,{stack,action},indoors);
   const offer=large.winterOffer(game);
   if(!offer)return '';
   const {feed,reward}=large.winterSupply;
@@ -104,6 +104,20 @@ export function winterSupplyPanel(game,{row,stack,action},indoors=false){
       indoors?action('交付冬季供货','deliverWinterSupply',{disabled:!offer.ready||!F.nearShop(game),primary:true}):
         action('前往商店','winterSupplyTrip',{disabled:!offer.ready,primary:true})))+
     '<p>预留的禽粮单独保管，喂养和帮工使用共享库存。</p></section>';
+}
+
+function pineAnnualPanel(game,{stack,action}){
+  const {seasons,count,canClaim,advancedStart}=pineAnnualProgress(game);
+  const claimed=advancedStart!==null;
+  return '<section class="supply-plan pine-annual"><h3>松林年度供货</h3>'+
+    '<p class="supply-timing">已交齐 '+count+' / '+seasons.length+' 季 · 可跨年累计</p>'+
+    '<dl class="supply-stock">'+seasons.map(({name,done})=>'<div data-ready="'+done+'"><dt>'+name+'</dt><dd>'+
+      (done?'已交付':'待交付')+'</dd></div>').join('')+'</dl>'+
+    '<div class="supply-payment"><strong>'+annualPineReward+' 金币</strong><span>'+
+      (claimed?'年度奖励已领取':'一次性年度奖励')+'</span></div>'+
+    (claimed?'<p>进阶订单已解锁 · 第 '+advancedStart+' 天起开放</p>':
+      '<p>交齐春夏秋冬各一单，即可领奖并解锁进阶供货。</p>'+
+      (canClaim?stack(action('领取年度奖励','claimPineAnnual',{primary:true})):''))+'</section>';
 }
 
 function pineSupplyPanel(game,{stack,action},indoors){

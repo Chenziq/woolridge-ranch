@@ -1,5 +1,5 @@
 import {gooseAlert,gooseYard} from './geese.mjs?v=0.6.6';
-import {grazingPlots,hasGrass,landLimits,landOpen,lands,mapBounds,pastureOpen,projectDone,river,terrainPoint,waterOpen,ranchWaterPoints,waterSearchDistance,dogWatching,nightPatrolPoint} from './game.mjs?v=0.6.6';
+import {grazingPlots,hasGrass,landLimits,landOpen,lands,mapBounds,pastureOpen,projectDone,river,terrainPoint,waterOpen,ranchWaterPoints,waterSearchDistance,dogWatching,nightPatrolPoint} from './game.mjs?v=0.6.7';
 import {farmPlots,shop} from './farming.mjs?v=0.6.6';
 import {penBounds} from './enclosure.mjs';
 import {workersPresent} from './workers.mjs?v=0.6.6';

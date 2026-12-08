@@ -3,7 +3,8 @@ import test from 'node:test';
 import {evening,newGame,upgradeSave} from '../src/game.mjs';
 import {cropStock,shop,useCropStock} from '../src/farming.mjs';
 import {sellDuckEgg} from '../src/ducks.mjs';
-import {pineSupplyOffers,reservePineSupply,releasePineSupply,deliverPineSupply} from '../src/seasonal-supply.mjs';
+import {pineSupplyOffers,reservePineSupply,releasePineSupply,deliverPineSupply,
+  pineAnnualProgress,claimAnnualPineReward,annualPineReward} from '../src/seasonal-supply.mjs';
 
 function winterSave(){
   const game=newGame();
@@ -108,4 +109,56 @@ test('年检前也能预留下季物资，进入四季日历时自动绑定实�
   const [winter,spring]=pineSupplyOffers(game);
   assert(winter.done);
   assert.equal(spring.lines[0].held,3);
+});
+
+test('旧回执计入各季，重复春单不多算，集齐后才能领奖',()=>{
+  const old=winterSave();
+  Object.assign(old,{day:91,season:1,seasonDay:1});
+  old.largeFarm.seasonal={reservations:{},lastDelivered:84,deliveries:4,firstWinter:false};
+  old.diary=[
+    {day:56,season:0,note:'已交付「春苗与鸭蛋」，收入 105 金币。'},
+    {day:63,season:1,note:'已交付「夏日玉米篮」，收入 110 金币。'},
+    {day:74,season:2,note:'已交付「秋收鹅蛋单」，收入 135 金币。'},
+    {day:84,season:0,note:'已交付「春苗与鸭蛋」，收入 105 金币。'},
+  ];
+  const partial=reload(old);
+  assert.deepEqual(pineAnnualProgress(partial).seasons.map(season=>season.done),[true,true,true,false]);
+  assert.equal(claimAnnualPineReward(partial),0);
+  old.diary=[];
+  old.largeFarm.seasonal.deliveries=5;
+  let game=reload(old);
+  assert.equal(pineAnnualProgress(game).count,4);
+  const coins=game.coins;
+  assert.equal(claimAnnualPineReward(game),annualPineReward);
+  assert.equal(claimAnnualPineReward(game),0);
+  game=reload(game);
+  assert.equal(claimAnnualPineReward(game),0);
+  assert.equal(game.coins,coins+annualPineReward);
+  assert.equal(pineAnnualProgress(game).advancedStart,98);
+  assert.equal(pineSupplyOffers(game)[0].advanced,false);
+  assert.equal(pineSupplyOffers(game)[1].advanced,true);
+});
+
+test('已预留的下季基础单保持原配方，进阶单从再下一季起开放并可结算',()=>{
+  const old=winterSave();
+  Object.assign(old,{day:84,season:0,seasonDay:1});
+  old.largeFarm.seasonal={reservations:{},lastDelivered:84,deliveries:5,firstWinter:false};
+  let game=reload(old);
+  game.farm.batches.push({id:2,crop:'corn',remaining:4,sold:true});
+  assert(reservePineSupply(game,91));
+  assert.equal(claimAnnualPineReward(game),annualPineReward);
+  assert.equal(pineAnnualProgress(game).advancedStart,98);
+  assert.equal(pineSupplyOffers(game)[1].advanced,false);
+  assert.equal(pineSupplyOffers(game)[1].lines[0].held,4);
+  Object.assign(game,{day:98,season:2,seasonDay:1});
+  game=reload(game);
+  assert.equal(cropStock(game,'corn'),4);
+  const [current]=pineSupplyOffers(game);
+  assert(current.advanced);
+  assert.deepEqual(current.lines.map(({key,count})=>[key,count]),[['wheat',6],['potato',3],['goose',4]]);
+  game.farm.batches.push({id:3,crop:'wheat',remaining:6,sold:true});
+  game.geese.eggs=4;
+  assert(reservePineSupply(game,98));
+  assert.equal(deliverPineSupply(game,98),300);
+  assert.equal(deliverPineSupply(reload(game),98),0);
 });

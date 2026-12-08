@@ -1,4 +1,4 @@
-import {expirePineSupply,initializePineSupply} from './seasonal-supply.mjs';
+import {expirePineSupply,initializePineSupply} from './seasonal-supply.mjs?v=0.6.7';
 import {freeSeasonDays} from './seasonal-stock.mjs';
 import {initializeLargeFarm,largeFarmBuilt} from './large-farm.mjs?v=0.6.6';
 import {finishCompost,initializeCompost} from './compost.mjs';
