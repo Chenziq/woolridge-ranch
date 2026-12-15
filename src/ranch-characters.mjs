@@ -1,32 +1,35 @@
+import {hasModel,rig} from './model-library.mjs';
 import * as T from './vendor/three.module.js';
+import {bakeClay} from './clay-trim.mjs';
 import {matte,organic as part} from './clay-parts.mjs';
 
 const blend=(a,b,t)=>a+(b-a)*t;
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 const hideShadow={shadow:false};
 
-const flax=matte('#d3ae79');
-const straw=matte('#bc8c56');
-const stitched=matte('#e4c999');
-const jacket=matte('#739072');
-const seams=matte('#526c53');
-const cuff=matte('#91a17d');
+const flax=matte('#efbf64');
+const straw=matte('#dc9e44');
+const stitched=matte('#ffe1a1');
+const jacket=matte('#54845b');
+const seams=matte('#3a6048');
+const cuff=matte('#ffe0a9');
 const pants=matte('#62594c');
 const patch=matte('#897463');
 const leather=matte('#694830');
 const boot=matte('#4b3731');
 const suede=matte('#997158');
-const scarf=matte('#b6634d');
+const scarf=matte('#cc4430');
 const workerJackets={pasture:matte('#627c87'),farm:matte('#b98454'),merchant:matte('#99664e')};
 const workerScarves={pasture:matte('#cd9a5c'),farm:matte('#72866b'),merchant:matte('#648777')};
 const apron=matte('#e2c494');
 const spectacles=matte('#916341',{roughness:.53,metalness:.16});
-const skin=matte('#d3a083');
-const cheek=matte('#c28678');
+const skin=matte('#f3b481');
+const cheek=matte('#ef8272');
 const shade=matte('#6c4640');
-const hair=matte('#513a2c');
+const hair=matte('#51311e');
 const brass=matte('#c9a05f',{roughness:.54,metalness:.1});
-const eye=matte('#332b27',{roughness:.47});
+const petals=matte('#fff5de');
+const eye=matte('#211b1b',{roughness:.47});
 const spark=matte('#fff6dc',{emissive:'#eadfc4',emissiveIntensity:.28});
 
 function joint(parent,x,y,z){
@@ -70,7 +73,21 @@ function updateRoot(model,actor,dt,baseY){
   model.g.position.set(actor.x,baseY,actor.z);
   return {ease,turn};
 }
+function valleyShepherd(){
+  const bone=rig('shepherd'),g=new T.Group(),body=bone('body',g),head=bone('head',body);
+  const scarfEnd=bone('scarf',body),eyes=[],arms=[],legs=[];
+  for(const side of [-1,1]){
+    const id=side<0?'_l':'_r';
+    eyes.push(bone('eye'+id,head));
+    const arm=bone('arm'+id,body),thigh=bone('thigh'+id,g);
+    arms.push({arm,side,elbow:bone('elbow'+id,arm)});
+    legs.push({thigh,side,knee:bone('knee'+id,thigh)});
+  }
+  return {g,body,head,eyes,arms,legs,scarfEnd,phase:0,speed:0,last:null,whistlePose:0};
+}
 export function createShepherd(role){
+  if(!role&&hasModel('shepherd_head'))return valleyShepherd();
+  const key=role??'player';
   const coat=workerJackets[role]??jacket,neckcloth=workerScarves[role]??scarf;
   const g=new T.Group(),body=joint(g,0,1.21,0);
   part(body,pants,0,-.342,-.016,.30,.226,.213);
@@ -102,15 +119,15 @@ export function createShepherd(role){
   part(head,skin,0,-.046,.113,.214,.142,.176);
   part(head,skin,0,.040,.273,.088,.067,.063);
   part(head,cheek,0,.009,.296,.050,.025,.027,hideShadow);
-  part(head,shade,.011,-.051,.259,.061,.012,.018,hideShadow).rotation.z=.055;
+  thread(head,shade,[[-.059,-.051,.273],[.004,-.075,.285],[.062,-.046,.274]],.009);
   for(const side of [-1,1]){
     part(head,skin,side*.246,.040,.002,.066,.094,.060);
     part(head,cheek,side*.274,.048,.041,.023,.052,.028,hideShadow);
-    part(head,cheek,side*.160,-.014,.237,.040,.028,.011,hideShadow);
+    part(head,cheek,side*.16,-.01,.242,.047,.034,.016,hideShadow);
     part(head,hair,side*.119,.171,.247,.050,.012,.012,hideShadow).rotation.z=side*.15;
     part(head,hair,side*.211,.253,.136,.064,.087,.048).rotation.z=side*.50;
   }
-  const eyes=markEyes(head,{x:.112,y:.098,z:.251,size:.9});
+  const eyes=markEyes(head,{x:.112,y:.098,z:.251,size:1.12});
   if(role==='merchant'){
     for(const [x,y,z,s] of [[-.16,.31,.10,.13],[-.02,.36,.07,.16],[.13,.32,.09,.14]]){
       part(head,hair,x,y,z,s,s*.7,s*.95);
@@ -124,10 +141,25 @@ export function createShepherd(role){
     const brim=part(head,straw,0,.298,-.028,.489,.063,.403);
     brim.rotation.z=-.072;
     part(head,flax,-.016,.406,-.064,.294,.159,.266).rotation.z=.09;
-    ring(head,leather,-.015,.359,-.059,.266,.024,[1.08,.96,.95]);
+    ring(head,neckcloth,-.015,.38,-.059,.26,.037,[1.08,.97,1.22]);
+    ring(head,leather,-.015,.36,-.059,.267,.015,[1.08,.96,.95]);
+    if(!role){
+      for(let i=0;i<6;i++){
+        const a=i*Math.PI/3;
+        const petal=part(head,petals,-.221+.041*Math.cos(a),.413+.041*Math.sin(a),.178,.041,.022,.018,hideShadow);
+        petal.rotation.z=a;
+      }
+      part(head,straw,-.221,.413,.19,.034,.034,.033,hideShadow);
+      thread(head,hair,[[-.22,.09,-.183],[-.25,-.03,-.226],[-.197,-.12,-.256],[-.24,-.18,-.275]],.06);
+      part(head,neckcloth,-.219,-.13,-.266,.077,.032,.069).rotation.z=-.45;
+    }
     ring(head,stitched,0,.310,-.028,.404,.014,[1.135,.94,1]);
     part(head,brass,-.275,.356,.030,.036,.030,.041,hideShadow);
   }
+  head.scale.setScalar(1.115);
+  bakeClay(head,key+'head');
+  bakeClay(body,key+'clothes');
+  bakeClay(scarfEnd,key+'scarf');
   const arms=[],legs=[];
   for(const side of [-1,1]){
     const arm=joint(body,side*.295,.253,.010);
@@ -148,6 +180,7 @@ export function createShepherd(role){
         [.011,.55,-.008],[.118,.592,-.008],[.211,.550,-.008],[.222,.475,-.008]],.024);
       part(stick,suede,0,-.021,.004,.028,.102,.029,hideShadow);
     }
+    bakeClay(elbow,key+'sleeve'+side);
     arms.push({arm,elbow,side});
     const thigh=joint(g,side*.155,.860,-.027);
     part(thigh,pants,0,-.142,0,.135,.206,.134);
@@ -158,6 +191,7 @@ export function createShepherd(role){
     part(knee,boot,0,-.421,.099,.125,.083,.175);
     part(knee,leather,0,-.465,.099,.129,.043,.179);
     thread(knee,suede,[[-.064,-.340,.149],[0,-.328,.161],[.063,-.345,.150]],.013);
+    bakeClay(knee,'boots'+side);
     legs.push({thigh,knee,side});
   }
   return {g,body,head,eyes,arms,legs,scarfEnd,phase:0,speed:0,last:null,whistlePose:0};
@@ -200,16 +234,35 @@ export function poseShepherd(model,actor,t,dt,baseY,{whistleAge,wind,working=fal
     elbow.rotation.z=-side*.047+.21*gesture+greeting*waveSwing;
   }
 }
-const charcoal=matte('#4b4841');
-const darkFur=matte('#3e3934');
-const whiteFur=matte('#eee3c7');
-const woolShade=matte('#cfc5ad');
-const collar=matte('#b86b46');
+const charcoal=matte('#383436');
+const darkFur=matte('#272226');
+const whiteFur=matte('#fff3dc');
+const woolShade=matte('#f7dec1');
+const collar=matte('#ee9c27');
 const nose=matte('#2b2626',{roughness:.49});
-const earFur=matte('#795d54');
-const tongue=matte('#c18a80');
+const earFur=matte('#9f6350');
+const tongue=matte('#f57676');
 
+function barley(){
+  const bone=rig('dog'),g=new T.Group(),body=bone('body',g),neck=bone('neck',body);
+  const head=bone('head',neck),bib=bone('bib',neck),knot=bone('knot',neck);
+  const jaw=bone('jaw',head),pant=bone('pant',jaw),tail=bone('tail',body),tailTip=bone('tailTip',tail);
+  head.scale.setScalar(1.1);
+  const eyes=[],ears=[],legs=[];
+  for(let i=0;i<2;i++){
+    const eye=bone('eye'+i,head);eye.rotation.y=(i?1:-1)*.43;eyes.push(eye);
+    const ear=bone('ear'+i,head);
+    ears.push({ear,tip:bone('tip'+i,ear),side:i?1:-1});
+  }
+  for(let i=0;i<4;i++){
+    const side=i%2?1:-1,front=i<2;
+    const hip=bone('hip'+i,g);
+    legs.push({hip,hock:bone('hock'+i,hip),side,front,phase:front===(side<0)?0:Math.PI});
+  }
+  return {g,body,neck,head,bib,knot,jaw,pant,eyes,ears,tail,tailTip,legs,last:null,speed:0,phase:0,still:0,trained:0,scent:0,watch:0,sit:0,delight:0};
+}
 export function createSheepdog(){
+  if(hasModel('dog_head'))return barley();
   const g=new T.Group(),body=joint(g,0,.799,0);
   part(body,charcoal,0,.016,-.227,.342,.293,.710);
   part(body,darkFur,0,-.059,-.620,.306,.234,.374);
@@ -222,27 +275,46 @@ export function createSheepdog(){
   }
   const neck=joint(body,0,.147,.50);
   part(neck,whiteFur,0,.078,.070,.235,.279,.252);
-  part(neck,collar,0,-.020,.086,.242,.068,.249).rotation.x=.17;
-  part(neck,brass,0,-.096,.315,.054,.062,.027,hideShadow);
-  part(neck,leather,0,-.070,.340,.017,.015,.010,hideShadow);
+  // A rolled neckerchief with a stitched triangular front and a loose knot.
+  ring(neck,collar,0,-.026,.035,.265,.067,[1.14,1.09,1.18]).rotation.x=1.85;
+  const bib=joint(neck,0,-.072,.235);
+  const triangle=new T.Shape();
+  triangle.moveTo(-.255,.042);
+  triangle.quadraticCurveTo(0,-.006,.255,.042);
+  triangle.lineTo(.035,-.199);
+  triangle.quadraticCurveTo(0,-.232,-.035,-.199);
+  triangle.closePath();
+  const folded=new T.ExtrudeGeometry(triangle,{depth:.044,bevelThickness:.018,bevelSize:.018,bevelSegments:3,curveSegments:8});
+  const xyz=folded.attributes.position;
+  for(let i=0;i<xyz.count;i++)xyz.setZ(i,xyz.getZ(i)+.071-xyz.getX(i)**2*1.3);
+  folded.computeVertexNormals();
+  part(bib,collar,0,0,0,1,1,1,{geometry:folded});
+  thread(bib,stitched,[[-.208,.014,.08],[-.12,-.088,.117],[0,-.184,.136],[.12,-.088,.117],[.208,.014,.08]],.007);
+  const knot=joint(neck,-.309,-.064,.083);
+  part(knot,collar,0,0,0,.075,.081,.062);
+  part(knot,collar,-.102,-.032,-.067,.125,.024,.067).rotation.z=.44;
+  part(knot,collar,-.087,-.084,.017,.128,.047,.049).rotation.z=.88;
+  bakeClay(knot,'dog-knot');
+  bakeClay(bib,'dog-bib');
   const head=joint(neck,0,.222,.160);
   part(head,charcoal,0,.021,.022,.291,.247,.283);
   part(head,whiteFur,0,-.096,.233,.222,.149,.237);
   part(head,whiteFur,0,.026,.238,.106,.140,.114).rotation.x=-.15;
   part(head,whiteFur,-.015,.146,.245,.082,.107,.077);
-  part(head,nose,0,-.048,.437,.094,.066,.064);
-  part(head,spark,-.022,-.026,.482,.027,.011,.009,hideShadow);
+  part(head,nose,0,-.048,.437,.089,.069,.072);
+  part(head,spark,-.022,-.026,.504,.027,.011,.009,hideShadow);
   for(const side of [-1,1]){
     part(head,charcoal,side*.205,-.032,.137,.111,.104,.130);
     part(head,woolShade,side*.139,-.101,.345,.064,.043,.079);
     part(head,darkFur,side*.166,.132,.243,.070,.025,.039).rotation.z=side*-.18;
     part(head,earFur,side*.129,.127,.270,.043,.020,.023,hideShadow).rotation.z=side*-.2;
   }
-  const eyes=markEyes(head,{x:.162,y:.056,z:.257,sideColor:eye,size:1.38,turn:.43});
+  const eyes=markEyes(head,{x:.162,y:.056,z:.257,sideColor:eye,size:1.72,turn:.43});
   const jaw=joint(head,0,-.132,.218);
   part(jaw,darkFur,0,-.007,.057,.146,.036,.159);
   part(jaw,whiteFur,0,-.049,.04,.145,.048,.149);
-  const pant=part(jaw,tongue,0,-.015,.190,.057,.022,.112,hideShadow);
+  bakeClay(jaw,'dog-jaw');
+  const pant=part(jaw,tongue,0,-.011,.212,.073,.025,.124,hideShadow);
   pant.visible=false;
   const ears=[];
   for(const side of [-1,1]){
@@ -251,8 +323,13 @@ export function createSheepdog(){
     part(ear,earFur,side*.027,.126,.048,.070,.117,.027);
     const tip=joint(ear,side*.047,.202,-.013);
     part(tip,darkFur,side*.026,.044,.023,.087,.106,.070).rotation.x=.32;
+    bakeClay(ear,'dog-ear'+side);
     ears.push({ear,tip,side});
   }
+  head.scale.setScalar(1.10);
+  bakeClay(head,'dog-head');
+  bakeClay(neck,'dog-neck');
+  bakeClay(body,'dog-body');
   const tail=joint(body,0,.063,-.771);
   part(tail,charcoal,0,-.022,-.206,.128,.125,.335).rotation.x=-.20;
   const tailTip=joint(tail,0,-.057,-.399);
@@ -265,9 +342,10 @@ export function createSheepdog(){
     part(hock,front?whiteFur:charcoal,0,-.125,.003,.065,.156,.066);
     part(hock,whiteFur,0,-.275,.066,.08,.082,.121);
     part(hock,woolShade,0,-.324,.073,.075,.036,.102,hideShadow);
+    bakeClay(hock,'dog-paw'+front);
     legs.push({hip,hock,side,front,phase:front===(side<0)?0:Math.PI});
   }
-  return {g,body,neck,head,jaw,pant,eyes,ears,tail,tailTip,legs,last:null,speed:0,phase:0,still:0,trained:0,scent:0,watch:0,sit:0};
+  return {g,body,neck,head,bib,knot,jaw,pant,eyes,ears,tail,tailTip,legs,last:null,speed:0,phase:0,still:0,trained:0,scent:0,watch:0,sit:0,delight:0};
 }
 export function poseSheepdog(model,actor,t,dt,baseY,{guard,wind,affection}){
   const {ease,turn}=updateRoot(model,actor,dt,baseY);
@@ -288,17 +366,23 @@ export function poseSheepdog(model,actor,t,dt,baseY,{guard,wind,affection}){
   model.body.rotation.z=Math.sin(phase)*move*.10+clamp(turn*.084,-.19,.19);
   model.neck.rotation.x=.69*model.scent+.17*model.trained-.19*model.watch-.12*model.sit+Math.sin(phase)*.105*move;
   model.neck.rotation.y=Math.sin(t*1.29)*.186*(1-move)*(1-model.scent);
-  model.head.rotation.z=Math.sin(t*.83)*.133*(1-move)-model.body.rotation.z*.44;
+  model.delight=blend(model.delight,affection==='pet'?1:0,ease*.65);
+  model.knot.rotation.x=Math.cos(t*4.2)*(.15+wind*.3+move*.37);
+  model.bib.rotation.x=-.07+Math.sin(t*3.6)*.046-Math.abs(Math.sin(phase))*.39*move;
+  model.head.rotation.z=Math.sin(t*.83)*.133*(1-move)-model.body.rotation.z*.44+model.delight*.32;
   model.head.rotation.x=Math.sin(t*7.0)*.068*model.scent+(affection==='treat'?.17+.09*Math.sin(t*13):0);
   eyesBlink(model.eyes,t,2.27);
-  const breathe=run*.81*(1-model.scent);
-  model.jaw.rotation.x=-breathe*(.36+.14*Math.sin(t*11))-(affection==='treat'?.22+.13*Math.sin(t*15):0);
-  model.pant.visible=breathe>.30&&!actor.fetch?.returning&&!actor.foraging?.returning;
+  const carrying=actor.fetch?.returning||actor.foraging?.returning;
+  const breathe=carrying||affection==='treat'?0:Math.max(run,.77*model.sit,.95*model.delight)*(1-model.scent)*(1-model.watch);
+  model.jaw.rotation.x=breathe*(.64+.11*Math.sin(t*11))+(affection==='treat'?.35+.21*Math.sin(t*15):0);
+  model.pant.visible=breathe>.30;
+  model.pant.rotation.x=.28+.10*Math.sin(t*11);
+  for(const eye of model.eyes)eye.scale.y*=1-.83*model.delight;
   for(const {ear,tip,side} of model.ears){
     const twitch=Math.max(0,Math.sin(t*2.73+side*.6))**12;
     ear.rotation.z=side*(-.31+model.scent*-.10+model.watch*.21-.19*twitch);
     ear.rotation.x=.18+move*.28+Math.sin(phase)*move*.11;
-    tip.rotation.x=.60-Math.sin(phase+.18)*move*.36-model.watch*.32+twitch*.41;
+    tip.rotation.x=1.46-Math.sin(phase+.18)*move*.36-model.watch*.98+twitch*.41+side*.25*model.delight;
     tip.rotation.z=side*(.14+.13*wind);
   }
   model.tail.rotation.x=.46-model.watch*.29+model.sit*.35+Math.cos(phase)*move*.18;

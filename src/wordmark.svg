@@ -1,0 +1,26 @@
+<svg viewBox="0 0 506 164" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" aria-label="牧场好手">
+  <defs>
+    <g id="type" fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <path transform="translate(29 39) rotate(-9 50 50)" d="M9 15Q9 26 4 37M10 29L39 27M27 6L26 93M3 63L41 48M63 7Q57 30 45 42M58 27L96 24M83 30Q79 76 44 93M55 44Q62 74 94 90"/>
+      <path transform="translate(145 24) rotate(-4 50 50)" d="M2 34L32 32M18 10L18 72M2 80L35 65M43 14Q67 11 86 13L46 43Q70 40 94 41Q93 69 88 83Q86 94 71 88M61 43Q56 60 38 72M78 44Q72 76 46 91"/>
+      <path transform="translate(263 24) rotate(4 50 50)" d="M23 7Q19 32 7 59Q25 68 42 83M2 32L41 29Q40 70 5 91M52 12L90 11L72 33Q79 56 74 81Q72 94 57 90M46 51L97 49"/>
+      <path transform="translate(381 39) rotate(9 50 50)" d="M80 6Q56 14 15 17M11 40L87 37M2 64L96 61M50 17Q56 43 53 81Q52 96 33 89"/>
+    </g>
+    <linearGradient id="cream" x2="0" y2="1">
+      <stop stop-color="#fffef1"/><stop offset=".65" stop-color="#fff7cd"/><stop offset="1" stop-color="#ffe39f"/>
+    </linearGradient>
+  </defs>
+  <use xlink:href="#type" stroke="#243e26" stroke-width="32" y="9"/>
+  <use xlink:href="#type" stroke="#618531" stroke-width="28" y="7"/>
+  <use xlink:href="#type" stroke="#34512a" stroke-width="31"/>
+  <use xlink:href="#type" stroke="#db822c" stroke-width="17" y="3"/>
+  <use xlink:href="#type" stroke="url(#cream)" stroke-width="15"/>
+  <g stroke="#36542a" stroke-width="4" stroke-linejoin="round">
+    <path fill="#90c946" d="M124 58Q100 46 103 24Q127 28 124 58Z"/>
+    <path fill="#d0e968" d="M125 56Q119 28 145 15Q149 40 125 56Z"/>
+  </g>
+  <g transform="translate(375 46) rotate(12)" stroke="#3b572a" stroke-width="4">
+    <path fill="#fffce7" d="M-9-9C-10-23 12-23 10-8C24-13 25 9 12 7C24 21 2 25 0 13C-5 27-24 15-13 6C-28 8-22-16-9-9Z"/>
+    <circle r="7" fill="#ffb734" stroke="#d28123" stroke-width="2"/>
+  </g>
+</svg>

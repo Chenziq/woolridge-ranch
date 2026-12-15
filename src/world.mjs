@@ -1,15 +1,17 @@
+import {meadowLife} from './meadow-life.mjs';
+import {prop} from './model-library.mjs';
 import {largeFarmBuilt} from './large-farm.mjs?v=0.6.6';
 import {birdsIn,nurseryBuilt,nurserySite,nurseryUnlocked,settledBirds} from './nursery.mjs?v=0.6.6';
 import {gooseYard,gooseYardBuilt,gooseYardUnlocked,geeseOutside,gooseAlert,gooseCount} from './geese.mjs?v=0.6.6';
 import {duckYard,duckYardBuilt,duckYardUnlocked,ducksOutside,duckCount,pondMinWater,pondMaxDirt} from './ducks.mjs?v=0.6.6';
 import {coop,coopBuilt,coopUnlocked,chickensOutside,henCount} from './chickens.mjs?v=0.6.6';
 import * as T from './vendor/three.module.js';
-import {createSheep,poseSheep} from './sheep-model.mjs';
-import {createSheepdog,createShepherd,poseSheepdog,poseShepherd} from './ranch-characters.mjs';
-import {createWeatherView,weatherLook} from './weather-view.mjs';
-import {createPastureVisuals,createWildGrassVisuals} from './pasture-visuals.mjs';
+import {createSheep,poseSheep} from './sheep-model.mjs?v=0.7.0';
+import {createSheepdog,createShepherd,poseSheepdog,poseShepherd} from './ranch-characters.mjs?v=0.7.0';
+import {createWeatherView,weatherLook} from './weather-view.mjs?v=0.7.0';
+import {createPastureVisuals,createWildGrassVisuals} from './pasture-visuals.mjs?v=0.7.0';
 import {pastureDistance} from './pasture-growth.mjs';
-import {river,seasons,weather,mapBounds,facilities,kennel,grazingPlots,waterPoints,ranchWaterPoints,findWaterPoint,waterOpen,lands,landOpen,regionAt,landLimits,track,meadowGround,terrainPoint as chart,mushroomPlots,mushroomsRipe,watchLampOn,dogWatching} from './game.mjs?v=0.6.7';
+import {river,seasons,weather,mapBounds,facilities,kennel,grazingPlots,waterPoints,ranchWaterPoints,findWaterPoint,waterOpen,lands,landOpen,regionAt,landLimits,track,meadowGround,terrainPoint as chart,mushroomPlots,mushroomsRipe,watchLampOn,dogWatching} from './game.mjs?v=0.7.0';
 import {crops,farmPlots,shop,isRipe,fieldMoisture} from './farming.mjs?v=0.6.6';
 import {enclosureLayouts,mainGate,sideGate} from './enclosure.mjs';
 import {workersPresent} from './workers.mjs?v=0.6.6';
@@ -27,8 +29,14 @@ const mat=(c,options={})=>new T.MeshStandardMaterial({color:c,roughness:.93,...o
 const wood=mat('#945d3b'), rail=mat('#ba8751'), darkWood=mat('#69472f'), stone=mat('#a8a18a'), roof=mat('#b35e43'), trim=mat('#ede0b4');
 const nose=mat('#241f1d');
 const sphere=new T.SphereGeometry(1,15,11);
-const treeGeom=new T.IcosahedronGeometry(1,2);
-treeGeom.computeVertexNormals();
+// Smooth, slightly uneven clay crowns. Keep the indexed sphere shared across the valley.
+const treeGeom=new T.SphereGeometry(1,12,9);
+const crown=treeGeom.attributes.position;
+for(let i=0;i<crown.count;i++){
+  const x=crown.getX(i),y=crown.getY(i),z=crown.getZ(i);
+  const n=1+.044*Math.sin(4*x+z)*Math.cos(4*y-2*z)+.022*Math.cos(6*z+3*y);
+  crown.setXYZ(i,x*n,y*n,z*n);
+}
 const cube=new T.BoxGeometry(1,1,1);
 const cyl=new T.CylinderGeometry(1,1,1,10);
 const snowCoat=mat('#e6ebdf');
@@ -56,11 +64,33 @@ export function height(x,z){
   const bank=slope*slope*(3-2*slope);
   return -.62+(base+.62)*bank;
 }
+function meadowTexture(){
+  // Tiny painted strokes are flat ground texture. Only grazable plants grow above it.
+  const seed=random(5813),cv=document.createElement('canvas');
+  cv.width=cv.height=512;
+  const ctx=cv.getContext('2d');
+  ctx.fillStyle='#fff';ctx.fillRect(0,0,512,512);
+  ctx.lineCap='round';
+  for(let i=0;i<560;i++){
+    const x=seed()*512,y=seed()*512;
+    ctx.strokeStyle=i%4?'#acc3994a':'#82967655';
+    ctx.lineWidth=1.3+seed()*1.8;
+    ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+seed()*5,y-seed()*3);ctx.stroke();
+  }
+  const map=new T.CanvasTexture(cv);
+  map.wrapS=map.wrapT=T.RepeatWrapping;
+  map.colorSpace=T.SRGBColorSpace;
+  return map;
+}
 function geometry(nx,nz){
-  const p=[],c=[],idx=[],edges=[];
+  const p=[],c=[],uv=[],idx=[],edges=[];
+  const channelColumn=Math.round(nx*(.5+(river(0)-mapBounds.center)/(mapBounds.halfWidth*2)));
   for(let j=0;j<=nz;j++)for(let i=0;i<=nx;i++){
-    const [x,z]=chart(i/nx*2-1,j/nz*2-1);
-    p.push(x,height(x,z),z);c.push(1,1,1);
+    const [baseX,z]=chart(i/nx*2-1,j/nz*2-1);
+    // Densify the same mesh at the waterline instead of adding a second pick surface.
+    const offset=i-channelColumn,blend=Math.min(1,Math.max(0,(Math.abs(offset)-8)/20));
+    const x=blend*baseX+(1-blend)*(river(z)+offset*.296);
+    p.push(x,height(x,z),z);c.push(1,1,1);uv.push(x/14,z/14);
     if(i<nx&&j<nz){
       const k=j*(nx+1)+i;
       idx.push(k,k+nx+1,k+1,k+1,k+nx+1,k+nx+2);
@@ -72,6 +102,7 @@ function geometry(nx,nz){
   for(let j=nz-1;j>=1;j--)edges.push(j*(nx+1));
   const geo=new T.BufferGeometry();
   geo.setAttribute('position',new T.Float32BufferAttribute(p,3));
+  geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
   geo.setAttribute('color',new T.Float32BufferAttribute(c,3));geo.setIndex(idx);geo.computeVertexNormals();
   const side=[],sideColor=[];
   const layers=[[-.2,'#8c8350'],[-.65,'#af8e59'],[-1.18,'#957555'],[-1.65,'#735c48']];
@@ -91,15 +122,59 @@ function geometry(nx,nz){
   return {geo,walls};
 }
 function waterGeometry(){
-  const p=[],index=[];
-  for(let i=0;i<=100;i++){
-    const z=mapBounds.centerZ-mapBounds.halfDepth+.48+i*(mapBounds.halfDepth*2-.36)/100;
+  const p=[],index=[],c=[];
+  const channel=['#30998a','#5bd5c7','#3388cf','#307dc2','#3388cf','#5bd5c7','#30998a'].map(color);
+  for(let i=0;i<=224;i++){
+    const z=mapBounds.centerZ-mapBounds.halfDepth+.55+i*(mapBounds.halfDepth*2-.02)/224;
     const x=river(z);
-    const width=1.76+Math.sin(z*.4)*.19;
-    p.push(x-width,-.08,z,x+width,-.08,z);
-    if(i<100)index.push(i*2,i*2+2,i*2+1,i*2+1,i*2+2,i*2+3);
+    // Extend the edges under the banks so a bend never leaves a dry seam.
+    const section=[-2.36,-1.86,-1.02,0,1.02,1.86,2.36];
+    for(const [j,dx] of section.entries()){
+      const k=i*section.length+j;
+      const drift=Math.sin(.69*z+j)*.15;
+      const shade=channel[j].clone().multiplyScalar(.97+.10*Math.sin(.85*z+j*.62)+.04*Math.cos(.53*z-j));
+      p.push(x+dx+drift,-.08,z);c.push(shade.r,shade.g,shade.b);
+      if(i<224&&j<6)index.push(k,k+7,k+1,k+1,k+7,k+8);
+    }
   }
-  const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(p,3));g.setIndex(index);g.computeVertexNormals();return g;
+  const g=new T.BufferGeometry();
+  g.setAttribute('color',new T.Float32BufferAttribute(c,3));
+  g.setAttribute('position',new T.Float32BufferAttribute(p,3));g.setIndex(index);g.computeVertexNormals();return g;
+}
+function brookPlants(root,start,length){
+  const bank=new T.Group(),plants=new T.Group(),rand=random(87913);
+  const pad=new T.CircleGeometry(1,14,.18,TAU-.34).rotateX(-Math.PI/2);
+  const lilyGreen=mat('#67ae48',{side:T.DoubleSide}),petal=mat('#ffaec0'),heart=mat('#ffbc50');
+  const rush=mat('#5e953f'),tip=mat('#b76b37'),bud=new T.SphereGeometry(1,6,4);
+  for(let i=0;i<40;i++){
+    const z=start+1+(i+rand()*.5)*(length-2)/40,side=i%2?1:-1;
+    if([4.4,-8.5,32.4].some(b=>Math.abs(z-b)<2.6))continue;
+    const x=river(z)+side*1.18;
+    if(i%3){
+      for(const [dx,dz,size] of [[0,0,.23],[-.26,.36,.16],[.13,.58,.11]]){
+        const disk=shape(plants,pad,lilyGreen,[x+dx*side,-.061,z+dz],[size,1,size],false);
+        disk.rotation.y=rand()*TAU;
+      }
+      if(i%4){
+        for(let j=0;j<5;j++){
+          const a=TAU*j/5;
+          const leaf=shape(plants,bud,petal,[x+Math.sin(a)*.079,.005,z+Math.cos(a)*.079],[.052,.054,.087],false);
+          leaf.rotation.set(0,a,-.18);
+        }
+        shape(plants,bud,heart,[x,.052,z],[.065,.051,.065],false);
+      }
+    }
+    for(let j=0;j<4;j++){
+      const a=z+.19*j,b=river(a)+side*(1.82+rand()*.24),h=.32+rand()*.45;
+      const y=Math.max(-.13,height(b,a))-.08;
+      shape(plants,cyl,rush,[b,y+h*.5,a],[.019,h,.019],false);
+      if(j%2)shape(plants,bud,tip,[b,y+h,a],[.049,.13,.049],false);
+      shape(plants,bud,rush,[b+.07,y+.21,a],[.048,.26,.037],false).rotation.z=-.39;
+    }
+  }
+  batchScenery(bank,plants);
+  root.add(bank);
+  return bank;
 }
 function fence(g,a,b){
   const n=Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/2.35);
@@ -215,20 +290,57 @@ function house(g,upgraded=false){
   }
   box(g,trim,x,y+3.24,z,6.76,.14,.17);
 }
-const canopy=[0,1,2,3].map(i=>mat(color('#79a254').multiplyScalar(.8+i*.095)));
+const canopy=Array.from({length:8},()=>mat('#79a254'));
+const treePalettes=[
+  ['#408c4b','#5eae41','#77be4b','#95c944','#f09191','#ffa5ae','#ffb6b3','#ffd1be'],
+  ['#217250','#459344','#529d37','#79b044','#318d60','#47a453','#6db044','#83c448'],
+  ['#b1532c','#ce6a29','#e88732','#f49c37','#bb6c24','#e49f2f','#eab441','#f4c95b'],
+  ['#426765','#517972','#598478','#7c9d88','#675753','#847169','#a5867c','#ba9e90'],
+];
+const bark=new T.CylinderGeometry(.7,1.14,1,10);
+// Hundreds of fixed crowns, stones and branches share a few draw calls.
+// Keep caps separate so a weather change never rebuilds the forest.
+function batchScenery(scene,source){
+  const buckets=new Map();
+  source.updateMatrixWorld();
+  source.traverse(mesh=>{
+    if(!mesh.isMesh)return;
+    const pos=mesh.matrixWorld.elements;
+    const key=[Math.floor((pos[12]+23)/48),Math.floor((pos[14]+18)/40),
+      mesh.geometry.id,mesh.material.id,mesh.castShadow,mesh.userData.snowCap].join('/');
+    if(!buckets.has(key))buckets.set(key,[]);
+    buckets.get(key).push(mesh);
+  });
+  for(const meshes of buckets.values()){
+    const first=meshes[0],batch=new T.InstancedMesh(first.geometry,first.material,meshes.length);
+    batch.userData.snowCap=first.userData.snowCap;
+    batch.castShadow=first.castShadow;
+    batch.receiveShadow=true;
+    meshes.forEach((mesh,i)=>batch.setMatrixAt(i,mesh.matrixWorld));
+    scene.add(batch);
+  }
+}
 const treePositions=[[-24,-10,1.3],[-22,-13,1],[-16,-11,1],[-24,0,.94],[-23,10,1.19],[-18,12,.88],[-2,-12,1.18],[2,-14,1.02],[4,-9,.89],[24,-11,1.08],[24,-6,.8],[25,2,.94],[24,10,1.19],[4,13,.76],[-2,12,.8],[-17,-1,.7]];
 function tree(g,x,z,s,fruit=false){
   if([shop,...farmPlots].some(site=>Math.abs(x-site.x)<site.halfX+.7&&Math.abs(z-site.z)<site.halfZ+.7))return;
   (g.userData.trunks??=[]).push({x,z,r:.48*s});
   const y=height(x,z),tg=new T.Group();
   tg.position.set(x,y,z);tg.scale.setScalar(s);g.add(tg);
-  beam(tg,darkWood,[0,0,0],[.1,2.95,0],.34);
-  beam(tg,wood,[.02,1.4,0],[-.74,2.7,.17],.19);
-  const parts=[[0,3.18,0,1.05],[-.81,2.87,.16,.88],[.76,3.05,.18,.85],[-.22,3.66,-.12,.91],[.12,3.11,.68,.8],[.5,3.27,-.61,.74]];
+  tg.rotation.y=x*1.39+z;
+  shape(tg,bark,wood,[.02,1.31,0],[.24,2.94,.24]).rotation.z=-.055;
+  shape(tg,bark,wood,[-.36,2,.03],[.109,1.46,.11]).rotation.z=.67;
+  const blossom=!fruit&&Math.cos(1.7*x+z)>.72;
+  if(!fruit&&!grazingPlots.some(field=>pastureDistance(field,x,z)<1)){
+    for(const [a,b,k] of [[-.43,-.1,.42],[-.14,-.49,.34],[.32,-.35,.27]]){
+      shape(tg,treeGeom,canopy[0],[a,.11,b],[k*1.14,k*.85,k]);
+    }
+  }
+  const parts=[[0,3.18,0,1.11],[-.87,2.91,.16,.98],[.86,3.05,.18,.97],[-.22,3.8,-.12,1.04],[.12,3.21,.84,.9],[.5,3.37,-.74,.85]];
   for(const [i,[a,b,c,k]] of parts.entries()){
-    const lump=shape(tg,treeGeom,canopy[i%4],[a,b,c],[k*1.1,k,k]);lump.rotation.set(i*.6,i*.7,0);
+    const tint=(blossom?4:0)+[0,1,2,3,1,2][i];
+    const lump=shape(tg,treeGeom,canopy[tint],[a,b,c],[k*1.12,k,k]);lump.rotation.set(i*.6,i*.7,0);
     if(i===2||i===3){
-      const drift=shape(tg,treeGeom,snowCoat,[a,b+k*.67,c],[k*.78,k*.31,k*.76],false);
+      const drift=shape(tg,treeGeom,snowCoat,[a,b+k*.76,c],[k*.85,k*.39,k*.8],false);
       drift.userData.snowCap=true;
     }
     if(fruit)puff(tg,roof,a,b-.38,c+.61,.17,.18,.16);
@@ -236,6 +348,8 @@ function tree(g,x,z,s,fruit=false){
 }
 function millModel(g){
   const {x,z}=facilities.mill,y=height(x,z);
+  prop(g,'dairy',x+1.67,height(x+1.67,z+1.68),z+1.68,.93,-.3);
+  prop(g,'planter',x-1.33,height(x-1.33,z+1.46),z+1.46,.85,.19);
   const plaster=mat('#e0c99e');
   const tower=new T.CylinderGeometry(1.44,1.89,5.2,12);
   shape(g,tower,plaster,[x,y+2.55,z],[1,1,1]);
@@ -616,6 +730,8 @@ function grainBeds(g){
 function buildShop(g){
   const group=new T.Group();
   group.position.set(shop.x,height(shop.x,shop.z),shop.z);
+  prop(g,'market',shop.x-1.61,height(shop.x-1.61,shop.z+2.95),shop.z+2.95,.78,.14);
+  prop(g,'dairy',shop.x+1.43,height(shop.x+1.43,shop.z+2.86),shop.z+2.86,.75,-.26);
   group.scale.set(1.43,1.14,1.28);
   g.add(group);
   const plaster=mat('#e0c492'),verdigris=mat('#5c806b'),linen=mat('#e8d6a5'),fabric=mat('#bc7653');
@@ -843,6 +959,7 @@ function makeWolf(){
 }
 function makeWaterTrough(group,point,carved=false){
   const {tankX:x,tankZ:z}=point,y=height(x,z);
+  if(prop(group,'trough',x,y,z))return;
   const frame=carved?stone:wood;
   box(group,frame,x,y+.34,z,3.18,.30,1.15);
   for(const sign of [-1,1]){
@@ -853,8 +970,8 @@ function makeWaterTrough(group,point,carved=false){
   box(group,mat('#61b0b6',{roughness:.22,metalness:.05}),x,y+.554,z,2.92,.02,.9);
   box(group,mat('#c4e6d8'),x-.53,y+.571,z+.08,.74,.01,.027);
 }
-const pineMats=['#3f724f','#4d8052','#658c57'].map(c=>mat(c));
-const pineTier=new T.ConeGeometry(1,1,10);
+const pineMats=['#246453','#32825b','#55a061'].map(c=>mat(c));
+const pineTier=new T.LatheGeometry([[0,-.5],[.74,-.5],[.94,-.46],[1,-.39],[.95,-.31],[.14,.44],[.065,.49],[0,.51]].map(([x,y])=>new T.Vector2(x,y)),12);
 function pine(group,x,z,size){
   (group.userData.trunks??=[]).push({x,z,r:.48*size});
   const y=height(x,z);
@@ -874,7 +991,6 @@ function boundary(points){
   mark.computeLineDistances();return mark;
 }
 function scatter(g){
-  const flowers=1320;
   const wind={time:{value:0},force:{value:.23}};
   const grassMat=mat('#fff',{side:T.DoubleSide});
   grassMat.onBeforeCompile=shader=>{
@@ -891,33 +1007,80 @@ function scatter(g){
       #endif
     `);
   };
-  const petals=new T.InstancedMesh(new T.IcosahedronGeometry(1,0),mat('#ffffff'),flowers*5);
-  const centers=new T.InstancedMesh(new T.IcosahedronGeometry(1,1),mat('#edbe59'),flowers);
-  const stems=new T.InstancedMesh(cyl,mat('#698845'),flowers);
-  const d=new T.Object3D();
-  const flowerColors=['#ffeac5','#f4d0b1','#edc36f','#c9b3db','#f4eee2'].map(color);
-  for(let id=0;id<flowers;id++){
-    let x,z;
-    do{[x,z]=chart(rng()*2-1,rng()*2-1);}
-    while(!meadowGround(x,z)||grazingPlots.some(field=>pastureDistance(field,x,z)<1.01));
-    const y=height(x,z);
-    const h=.13+rng()*.23, size=.063+rng()*.05;
-    d.position.set(x,y+h*.5,z);d.scale.set(.015,h,.015);d.rotation.set(0,0,.15);d.updateMatrix();stems.setMatrixAt(id,d.matrix);
-    d.position.set(x,y+h,z);d.scale.set(size*.61,.048,size*.61);d.rotation.set(0,0,0);d.updateMatrix();centers.setMatrixAt(id,d.matrix);
-    for(let k=0;k<5;k++){
-      const a=k*TAU/5;
-      d.position.set(x+Math.sin(a)*size*.85,y+h-.01,z+Math.cos(a)*size*.85);d.scale.set(size*.62,.035,size*.72);d.rotation.y=a;d.updateMatrix();
-      petals.setMatrixAt(id*5+k,d.matrix);petals.setColorAt(id*5+k,flowerColors[id%5]);
+  // One five-lobed head per flower. Split into cells so a close-up doesn't
+  // pay for every blossom on the opposite side of the map.
+  const heads=[],faces=[];
+  for(let k=0;k<5;k++){
+    const a=k*TAU/5,dx=Math.sin(a),dz=Math.cos(a);
+    const offset=heads.length/3;
+    heads.push(dx*.58,1.06,dz*.58);
+    for(let i=0;i<7;i++){
+      const angle=i*TAU/7,r=.57+Math.cos(angle)*.49,w=Math.sin(angle)*.36;
+      heads.push(dx*r+dz*w,.95+r*.085,dz*r-dx*w);
+      faces.push(offset,offset+i+1,offset+(i+1)%7+1);
     }
   }
-  for(const batch of [petals,centers,stems]){batch.receiveShadow=true;g.add(batch);}
-  return {grassMat,petals,centers,stems,wind};
+  const flowerHead=new T.BufferGeometry();
+  flowerHead.setAttribute('position',new T.Float32BufferAttribute(heads,3));
+  flowerHead.setIndex(faces);flowerHead.computeVertexNormals();
+  const petalMat=mat('#fff',{side:T.DoubleSide});
+  const centerGeo=new T.SphereGeometry(1,6,4),centerMat=mat('#ffae22');
+  const stalkGeo=new T.CylinderGeometry(1,1,1,4,1,true),stalkMat=mat('#408240');
+  const d=new T.Object3D(),flowerRng=random(1928),blossoms=new T.Group();
+  const colors=['#fffdf5','#ff7063','#ffbd37','#b390ed','#fff5ea','#ff8f98'].map(color);
+  const cells=new Map();
+  for(let i=0;i<1050;i++){
+    let [a,b]=chart(flowerRng()*1.98-.99,flowerRng()*1.98-.99);
+    // The home meadow, riverside walk and western flower slopes are especially lush.
+    if(i<150){a=flowerRng()*30-2;b=flowerRng()*21-3;}
+    else if(i<220){b=flowerRng()*35-15;a=river(b)+(i%2?1:-1)*(3+flowerRng()*4);}
+    else if(i<290){a=-69+flowerRng()*26;b=-16+flowerRng()*34;}
+    const count=2+Math.floor(flowerRng()*6),tone=Math.floor(flowerRng()*colors.length);
+    for(let j=0;j<count;j++){
+      const x=a+(flowerRng()-.5)*3,z=b+(flowerRng()-.5)*3;
+      if(!meadowGround(x,z)||Math.abs(x-river(z))<2.45||grazingPlots.some(field=>pastureDistance(field,x,z)<1.01))continue;
+      const key=Math.floor((x+74)/24)+Math.floor((z+38)/22)*7;
+      if(!cells.has(key))cells.set(key,[]);
+      cells.get(key).push({x,z,h:.16+flowerRng()*.21,r:.115+flowerRng()*.117,shade:colors[(tone+(j%3===2?2:0))%colors.length]});
+    }
+  }
+  for(const group of cells.values()){
+    const petals=new T.InstancedMesh(flowerHead,petalMat,group.length);
+    const centers=new T.InstancedMesh(centerGeo,centerMat,group.length);
+    const stems=new T.InstancedMesh(stalkGeo,stalkMat,group.length);
+    group.forEach(({x,z,h,r,shade},id)=>{
+      const y=height(x,z);
+      d.position.set(x,y+h*.5,z);d.rotation.set(0,x,0);d.scale.set(.014,h,.014);
+      d.updateMatrix();stems.setMatrixAt(id,d.matrix);
+      d.position.set(x,y,z);d.scale.set(r,h,r);d.updateMatrix();petals.setMatrixAt(id,d.matrix);
+      petals.setColorAt(id,shade);
+      d.position.set(x,y+h*1.06,z);d.scale.set(r*.35,r*.21,r*.35);
+      d.updateMatrix();centers.setMatrixAt(id,d.matrix);
+    });
+    for(const batch of [petals,centers,stems]){batch.receiveShadow=true;blossoms.add(batch);}
+  }
+  g.add(blossoms);
+  return {grassMat,blossoms,petalMat,wind};
 }
 export function createWorld(canvas){
   const scene=new T.Scene();
   scene.fog=new T.Fog('#f7eed7',135,335);
   const camera=new T.OrthographicCamera();
   const firstPerson=new T.PerspectiveCamera(62,1,.08,155);
+  const portraitLens=new T.PerspectiveCamera(34,1,.08,155);
+  let portraitMode=false;
+  const portraitDirection=new T.Vector3();
+  // Clip only temporary sightline obstructions, never change simulation positions.
+  function clearPortraitView(subject,azimuth,reach){
+    const front=Math.cos(azimuth),side=Math.sin(azimuth);
+    for(const {g} of [...figures.values(),player,pup,wolf,...staffModels.values()]){
+      if(g===subject.g||!g.visible)continue;
+      portraitDirection.subVectors(g.position,subject.g.position);
+      const depth=portraitDirection.x*side+portraitDirection.z*front;
+      const lateral=Math.abs(portraitDirection.x*front-portraitDirection.z*side);
+      if(depth>.27&&depth<reach+1.6&&lateral<2.35)g.visible=false;
+    }
+  }
   const renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:true,powerPreference:'high-performance'});
   renderer.setPixelRatio(Math.min(devicePixelRatio,1.65));
   renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;
@@ -955,32 +1118,34 @@ export function createWorld(canvas){
     return {site,group};
   });
   const {geo,walls}=geometry(222,182);
-  const top=shape(base,geo,mat('#fff',{vertexColors:true}),[0,0,0],[1,1,1],false);
+  const top=shape(base,geo,mat('#fff',{vertexColors:true,map:meadowTexture()}),[0,0,0],[1,1,1],false);
   shape(base,walls,mat('#fff',{vertexColors:true,side:T.DoubleSide}),[0,0,0],[1,1,1],false);
-  const water=shape(base,waterGeometry(),mat('#4e9da6',{metalness:.1,roughness:.27,side:T.DoubleSide}),[0,0,0],[1,1,1],false);
+  const water=shape(base,waterGeometry(),mat('#fff',{vertexColors:true,metalness:.04,roughness:.27,side:T.DoubleSide}),[0,0,0],[1,1,1],false);
   water.receiveShadow=true;
   const streamStart=mapBounds.centerZ-mapBounds.halfDepth+.55,streamLength=mapBounds.halfDepth*2-1.1;
-  const ripples=[];
-  const rippleMat=mat('#c6e4cc',{transparent:true,opacity:.38});
-  for(let i=0;i<42;i++){
-    const m=shape(base,sphere,rippleMat,[0,-.054,0],[.115+rng()*.19,.009,.045],false);
-    ripples.push({m,z:rng()*streamLength,x:(rng()-.5)*2.9,seed:rng()*8});
-  }
+  const streamPlants=brookPlants(base,streamStart,streamLength);
+  const flow=random(4821),wave=new T.Object3D();
+  const ripples=Array.from({length:112},()=>({z:flow()*streamLength,x:(flow()-.5)*2.9,seed:flow()*8}));
+  const rippleMat=mat('#defcff',{transparent:true,opacity:.45,depthWrite:false});
+  const glints=new T.InstancedMesh(new T.CircleGeometry(1,9).rotateX(-Math.PI/2),rippleMat,ripples.length);
+  glints.frustumCulled=false;glints.instanceMatrix.setUsage(T.DynamicDrawUsage);base.add(glints);
+  const woodland=new T.Group();
+  const pebble=new T.SphereGeometry(1,7,5);
   for(let i=0;i<280;i++){
     const z=streamStart+rng()*streamLength,x=river(z)+(i%2?1:-1)*(1.92+rng()*.53);
     const a=.07+rng()*.23;
-    shape(base,treeGeom,stone,[x,height(x,z)+.035,z],[a,.08+a*.38,a*1.3]);
+    shape(woodland,pebble,stone,[x,height(x,z)+.01,z],[a,.08+a*.38,a*1.3],a>.23);
   }
-  for(const [x,z,s] of [...treePositions,[-38,-13,1.18],[-35,-16,1.05],[-29,-18,1.44],[-23,-19,1.0],[-35,-2,.85],[-38,13,1.06],[-31,18,1.25],[-20,17,.9],[5,19,1.01],[11,19,.82],[31,16,1.02],[32,9,.84],[32,-3,.95],[26,-19,.95],[15,-20,1.24],[-4,-19,.78]])tree(base,x,z,s);
+  for(const [x,z,s] of [...treePositions,[-38,-13,1.18],[-35,-16,1.05],[-29,-18,1.44],[-23,-19,1.0],[-35,-2,.85],[-38,13,1.06],[-31,18,1.25],[-20,17,.9],[5,19,1.01],[11,19,.82],[31,16,1.02],[32,9,.84],[32,-3,.95],[26,-19,.95],[15,-20,1.24],[-4,-19,.78]])tree(woodland,x,z,s);
   fence(base,[-37,15],[-30,15]);fence(base,[30,4],[32,10]);
-  for(const [x,z,s] of [[-59,-9,1.52],[-62,9,1.2],[-66,4,1.33],[-49,-14,1.12],[-56,-16,1.0],[-47,14,.96],[-62,17,1.1],[44,-9,1.28],[50,-15,1.32],[61,-4,1.4],[62,11,1.24],[46,15,.84],[57,15,1.12],[-57,27,1.2],[-63,38,1.21]])tree(base,x,z,s);
-  for(const [x,z,s] of [[-41,27,1.7],[-43,30,2.07],[-49,35,1.83],[-37,40,1.47],[-29,40,1.7],[-26,43,1.56],[-17,38,1.6],[-3,39,1.76],[4,43,1.8],[9,43,1.53],[18,43,1.92],[35,33,1.99],[39,33,1.69],[43,40,1.82],[51,31,1.47],[53,42,1.76],[61,31,1.36]])pine(base,x,z,s);
+  for(const [x,z,s] of [[-59,-9,1.52],[-62,9,1.2],[-66,4,1.33],[-49,-14,1.12],[-56,-16,1.0],[-47,14,.96],[-62,17,1.1],[44,-9,1.28],[50,-15,1.32],[61,-4,1.4],[62,11,1.24],[46,15,.84],[57,15,1.12],[-57,27,1.2],[-63,38,1.21]])tree(woodland,x,z,s);
+  for(const [x,z,s] of [[-41,27,1.7],[-43,30,2.07],[-49,35,1.83],[-37,40,1.47],[-29,40,1.7],[-26,43,1.56],[-17,38,1.6],[-3,39,1.76],[4,43,1.8],[9,43,1.53],[18,43,1.92],[35,33,1.99],[39,33,1.69],[43,40,1.82],[51,31,1.47],[53,42,1.76],[61,31,1.36]])pine(woodland,x,z,s);
   for(const [x,z,s] of [[48,-4,1.15],[54,-7,1.59],[57,-5,.87],[59,12,.76],[-44,-10,.64],[-51,16,.51],[34,39,.79],[-33,34,1.10]]){
     const rock=shape(base,treeGeom,stone,[x,height(x,z)+s*.1,z],[s*.9,s*.53,s]);
     rock.rotation.y=x;
   }
-  for(const [x,z,s] of [[-57,-29,1.25],[-48,-33,1.33],[-39,-28,1.07],[-32,-33,1.49],[-18,-31,1.21],[-1,-33,1.41],[6,-25,1.23],[18,-30,1.35],[27,-29,1.53],[45,-28,1.3],[56,-25,1.23],[-46,56,1.23],[35,59,1.2]])tree(base,x,z,s);
-  for(const [x,z,s] of [[-58,53,1.9],[-56,64,1.79],[-45,65,1.8],[-26,60,1.94],[-17,58,1.56],[-6,66,1.67],[3,55,1.78],[10,65,1.63],[31,66,1.95],[39,56,1.89],[46,60,1.75],[52,65,1.73],[59,54,1.85]])pine(base,x,z,s);
+  for(const [x,z,s] of [[-57,-29,1.25],[-48,-33,1.33],[-39,-28,1.07],[-32,-33,1.49],[-18,-31,1.21],[-1,-33,1.41],[6,-25,1.23],[18,-30,1.35],[27,-29,1.53],[45,-28,1.3],[56,-25,1.23],[-46,56,1.23],[35,59,1.2]])tree(woodland,x,z,s);
+  for(const [x,z,s] of [[-58,53,1.9],[-56,64,1.79],[-45,65,1.8],[-26,60,1.94],[-17,58,1.56],[-6,66,1.67],[3,55,1.78],[10,65,1.63],[31,66,1.95],[39,56,1.89],[46,60,1.75],[52,65,1.73],[59,54,1.85]])pine(woodland,x,z,s);
   const sails=millModel(base);barnModel(base);
   buildShop(base);
   const drawChickenCoop=buildChickenCoop(base);
@@ -994,10 +1159,24 @@ export function createWorld(canvas){
     if(Math.abs(x-river(z))<2.9||track(x,z)<2||(x>6&&x<23&&z>-23&&z<-1)||
       farmPlots.some(plot=>Math.abs(x-plot.x)<plot.halfX&&Math.abs(z-plot.z)<plot.halfZ))continue;
     const a=.22+rng()*.5;
-    for(let j=0;j<3;j++)shape(base,treeGeom,canopy[(i+j)%4],[x+(j-1)*a*.45,height(x,z)+a*.23,z+Math.sin(j)*a*.41],[a*.65,a*.62,a*.58]);
+    for(let j=0;j<3;j++)shape(woodland,treeGeom,canopy[(i+j)%4],[x+(j-1)*a*.45,height(x,z)+a*.23,z+Math.sin(j)*a*.41],[a*.65,a*.62,a*.58]);
+  }
+  base.userData.trunks=woodland.userData.trunks;
+  batchScenery(base,woodland);
+  const rootShade=new Float32Array(geo.attributes.position.count).fill(1);
+  for(let i=0;i<rootShade.length;i++){
+    const x=geo.attributes.position.getX(i),z=geo.attributes.position.getZ(i);
+    for(const tree of base.userData.trunks){
+      if(Math.abs(x-tree.x)>3||Math.abs(z-tree.z)>3)continue;
+      const d2=(x-tree.x)**2+(z-tree.z)**2;
+      rootShade[i]*=1-.35*Math.exp(-d2/(tree.r*tree.r*3));
+    }
   }
   fence(base,[-7,-12],[-1,-14]);fence(base,[-24,6],[-25,11]);
   ranch(base);bridge(base,4.4);
+  prop(base,'haycart',6.28,height(6.28,-4.85),-4.85,.92,1.33);
+  prop(base,'planter',8.35,height(8.35,-2.44),-2.44,.9,.23);
+  prop(base,'planter',21.8,height(21.8,-2.47),-2.47,.92,-.26);
   const pens=enclosureLayouts.map((layout,stage)=>{
     const group=new T.Group();enclosureFence(group,layout,stage);scene.add(group);return group;
   });
@@ -1063,6 +1242,7 @@ export function createWorld(canvas){
   targetRing.rotation.x=-Math.PI/2;scene.add(targetRing);
   const clue=puff(scene,mat('#f3cc65',{emissive:'#89754a',emissiveIntensity:.55}),0,0,0,.24,.42,.24);
   const weatherView=createWeatherView(scene,height,river);
+  const wildlife=meadowLife(scene,height,meadowGround);
   const snowCaps=[];
   scene.traverse(mesh=>{if(mesh.userData.snowCap)snowCaps.push(mesh);});
   let zoom=1, angle=.34, width=0,heightPx=0,t=0,lastSeason=-1,lastWeather='',lastLand='',near=false,atlas=false,observe='',snapFocus=true,book=false,bookImage='';
@@ -1081,7 +1261,7 @@ export function createWorld(canvas){
       width=rect.width;heightPx=rect.height;renderer.setSize(width,heightPx,false);
     }
     const aspect=width/Math.max(1,heightPx);
-    const followFov=observe?24:Math.max(24,22/aspect);
+    const followFov=observe?24:Math.max(16.5,13.4/aspect);
     const fov=cameraShot?Math.max(cameraShot.size,cameraShot.width/aspect):
       (near?followFov:atlas?Math.max(62,83/aspect):Math.max(30,42/aspect))/zoom;
     firstPerson.aspect=aspect;firstPerson.updateProjectionMatrix();
@@ -1093,33 +1273,39 @@ export function createWorld(canvas){
     const owned=lands.map(land=>Number(landOpen(game,land.id))).join('');
     if(lastSeason!==game.season||lastLand!==owned||lastWeather!==sky){
       const p=top.geometry.attributes.position,c=top.geometry.attributes.color;
-      const a=color(season.grass),b=color(season.meadow), path=color(game.season===3?'#b5a68b':'#d7b878'),bank=color('#ac9b6b'),locked=color('#b9b79b'),powder=color('#e5eadb'),damp=color('#627e64');
+      const a=color(['#5ca953','#3f994a',season.grass,season.grass][game.season]);
+      const b=color(['#a8ce5f','#a7c84d',season.meadow,season.meadow][game.season]);
+      const path=color(game.season===3?'#b5a68b':'#e4bb79'),bank=color('#69954f'),locked=color('#b9b79b'),powder=color('#e5eadb'),damp=color('#3d775d');
       for(let i=0;i<p.count;i++){
         const x=p.getX(i),z=p.getZ(i);
-        const shade=.23+.25*Math.sin(x*.12+z*.115)+.17*Math.sin(x*.26-z*.25)+(x>0?.21:0);
+        const shade=.4+.24*Math.sin(x*.12+z*.115)+.15*Math.sin(x*.26-z*.25)+.13*Math.cos(.66*z+.29*x);
         terrainColor.copy(a).lerp(b,Math.min(1,Math.max(0,shade)));
         if(snowy)terrainColor.lerp(powder,.54+.22*Math.sin(x*.17+z*.18)+.10*Math.cos(z*.58));
         if(sky==='rain')terrainColor.lerp(damp,.21+.078*Math.sin(z*.63+x*.15));
-        terrainColor.lerp(path,Math.max(0,1-Math.max(0,track(x,z)-.92)*1.75)*.86);
-        terrainColor.lerp(bank,Math.max(0,1-Math.max(0,Math.abs(x-river(z))-1.59)*1.1)*.56);
+        const trail=track(x,z)+.065*Math.sin(x*1.63+z*1.88);
+        terrainColor.lerp(path,Math.max(0,1-Math.max(0,trail-.88)*1.8)*.92);
+        terrainColor.multiplyScalar(1-Math.max(0,1-Math.abs(trail-.58)*2.7)*.14);
+        if(!snowy)terrainColor.lerp(bank,Math.max(0,1-Math.max(0,Math.abs(x-river(z))-1.7)*.62)*.68);
         const region=regionAt(x,z);
         if(region&&!landOpen(game,region))terrainColor.lerp(locked,.53);
-        terrainColor.multiplyScalar(.91+.09*Math.sin(x*3.97+z*2.14)*Math.sin(z*.63+x*.23));
+        terrainColor.multiplyScalar(rootShade[i]*(.98+.036*Math.sin(x*.84+z*1.08)*Math.sin(z*1.09-x*.43)));
         c.setXYZ(i,terrainColor.r,terrainColor.g,terrainColor.b);
       }
       c.needsUpdate=true;
-      canopy.forEach((m,i)=>m.color.copy(color(season.trees)).lerp(powder,snowy?.21:0).multiplyScalar(.72+i*.125));
+      canopy.forEach((m,i)=>m.color.set(treePalettes[game.season][i]).lerp(powder,snowy?.21:0));
       for(const cap of snowCaps)cap.visible=snowy;
       foliage.grassMat.color.set(game.season===3?'#c1c9bd':game.season===2?'#c8aa72':'#fff');
-      for(const f of [foliage.petals,foliage.centers,foliage.stems])f.count=game.season===3?0:f.instanceMatrix.count;
+      foliage.blossoms.visible=!snowy;
+      streamPlants.visible=!snowy;
+      foliage.petalMat.color.set(game.season===2?'#ffba6a':'#fff');
       lastSeason=game.season;lastLand=owned;
     }
     if(lastWeather!==sky){
       canvas.parentElement.dataset.weather=sky;
       top.material.roughness=sky==='rain'?.76:.93;
-      water.material.color.set(sky==='rain'?'#4f8492':sky==='snow'?'#6b9eae':'#4e9da6');
+      water.material.color.set(sky==='rain'?'#b5c9d5':sky==='snow'?'#d8efff':'#ffffff');
       water.material.roughness=sky==='rain'?.36:.22;
-      rippleMat.opacity=sky==='rain'?.54:.29;
+      rippleMat.opacity=sky==='rain'?.57:.45;
       foliage.wind.force.value=look.wind;
       lastWeather=sky;
     }
@@ -1154,6 +1340,33 @@ export function createWorld(canvas){
       lantern.emissiveIntensity=level*2;
       lamp.intensity=level*9;
     }
+  }
+  // One soft contact layer for all actors, aligned to the local terrain slope.
+  const shadowCanvas=document.createElement('canvas');
+  shadowCanvas.width=shadowCanvas.height=64;
+  const shadowCtx=shadowCanvas.getContext('2d');
+  const fade=shadowCtx.createRadialGradient(32,32,0,32,32,32);
+  fade.addColorStop(0,'rgba(255,255,255,.57)');
+  fade.addColorStop(.48,'rgba(255,255,255,.32)');
+  fade.addColorStop(1,'rgba(255,255,255,0)');
+  shadowCtx.fillStyle=fade;shadowCtx.fillRect(0,0,64,64);
+  const shade=new T.InstancedMesh(new T.PlaneGeometry(2,2).rotateX(-Math.PI/2),
+    new T.MeshBasicMaterial({map:new T.CanvasTexture(shadowCanvas),color:0x332419,transparent:true,depthWrite:false}),40);
+  shade.frustumCulled=false;
+  shade.instanceMatrix.setUsage(T.DynamicDrawUsage);
+  scene.add(shade);
+  const shadowAnchor=new T.Object3D();
+  function contact({g},width,length){
+    if(!g.visible||shade.count>=40)return;
+    const {x,z}=g.position,y=actorBase(g.position);
+    const dx=height(x+.4,z)-height(x-.4,z),dz=height(x,z+.4)-height(x,z-.4);
+    const bridge=Math.abs(x-river(z))<2.5;
+    shadowAnchor.position.set(x,y+.026,z);
+    shadowAnchor.rotation.set(bridge?0:-dz/.8,g.rotation.y,bridge?0:dx/.8,'XZY');
+    const scale=g.scale.y;
+    shadowAnchor.scale.set(width*scale,1,length*scale);
+    shadowAnchor.updateMatrix();
+    shade.setMatrixAt(shade.count++,shadowAnchor.matrix);
   }
   function actorBase(actor){
     const y=height(actor.x,actor.z);
@@ -1269,19 +1482,33 @@ export function createWorld(canvas){
     const loc=game.event?.sites?.[game.event.clue];
     clue.visible=!!loc;
     if(loc)clue.position.set(loc.x,height(loc.x,loc.z)+.64+Math.sin(t*4)*.11,loc.z);
-    for(const r of ripples){
+    for(let i=0;i<ripples.length;i++){
+      const r=ripples[i];
       const z=streamStart+(r.z+t*.53)%streamLength;
-      r.m.position.set(river(z)+r.x+Math.sin(t*.8+r.seed)*.1,-.055,z);
+      const pulse=.58+Math.sin(t*1.51+r.seed)*.42;
+      wave.position.set(river(z)+r.x+Math.sin(t*.8+r.seed)*.1,-.068,z);
+      wave.scale.set((.1+r.seed*.027)*pulse,1,.045*pulse);
+      wave.rotation.y=.15+Math.sin(t+r.seed)*.21;
+      wave.updateMatrix();glints.setMatrixAt(i,wave.matrix);
     }
+    glints.instanceMatrix.needsUpdate=true;
     const x=game.player.x,z=game.player.z;
     const anchor=observe==='dog'?game.pup:observe==='sheep'&&s?s:inspection||game.player;
     desiredFocus.set(near?anchor.x:atlas?mapBounds.center:Math.max(0,x-31)*.85+Math.min(0,x+37)*.85-3,
       observe==='dog'?.71:observe==='player'?1.0:observe==='sheep'&&s?1.0:0,
       near?anchor.z:atlas?mapBounds.centerZ:Math.max(0,z-15)*.9+Math.min(0,z+19)*.88);
+    // Look a little ahead so the shepherd, sheep and gate share the frame.
+    if(near&&!observe&&!inspection){
+      desiredFocus.z-=Math.min(5.8,8/zoom);
+      if(width<570&&heightPx<610)desiredFocus.z-=1.4;
+      desiredFocus.x-=.6;
+    }
     if(pannedFocus)focus.copy(pannedFocus);
     else if(snapFocus||focus.distanceToSquared(desiredFocus)<.00025)focus.copy(desiredFocus);
     else focus.lerp(desiredFocus,Math.min(1,dt*5));
     snapFocus=false;
+    portraitMode=!book&&(cameraShot?.portrait||(!cameraShot&&['sheep','dog','player'].includes(observe)));
+    scene.fog.color.copy(skyHorizon);
     scene.fog.near=look.near+(book?0:103);
     scene.fog.far=look.far+(book?0:119);
     let cameraAngle=angle;
@@ -1299,8 +1526,38 @@ export function createWorld(canvas){
       firstPerson.position.set(a.x,y,a.z);
       firstPerson.lookAt(a.x+Math.sin(a.heading)*8,y-.76,a.z+Math.cos(a.heading)*8);
     }
-    weatherView.draw(sky,t,{x:book?x:focus.x,z:book?z:focus.z,near,firstPerson:book,camera,darkness:light.darkness});
-    renderer.render(scene,book?firstPerson:camera);
+    if(portraitMode){
+      const intro=!!cameraShot;
+      const model=intro?figures.get(0):observe==='dog'?pup:observe==='sheep'?figures.get(selected):player;
+      const subject=model??player;
+      const ratio=width/Math.max(heightPx,1);
+      const h=subject===pup?.91:subject===player?1.23:1.06;
+      const size=subject.g.scale.y;
+      const reach=(intro?Math.max(7.8,4.9/ratio):Math.max(6.1,4.5/ratio)*3.65/zoom)*Math.max(.76,size);
+      const azimuth=subject.g.rotation.y+cameraAngle;
+      clearPortraitView(subject,azimuth,reach);
+      const elevation=intro?.22:.26;
+      focus.copy(subject.g.position);
+      focus.y+=h*size-(intro?.39:0);
+      portraitLens.aspect=ratio;
+      portraitLens.near=Math.max(.08,reach-3.3);
+      portraitLens.position.set(focus.x+Math.sin(azimuth)*reach,focus.y+reach*elevation,focus.z+Math.cos(azimuth)*reach);
+      portraitLens.lookAt(focus);
+      portraitLens.updateProjectionMatrix();
+      scene.fog.near=reach+2;
+      scene.fog.far=reach+look.far*.42;
+      scene.fog.color.copy(skyHorizon).lerp(skyTop,.48);
+      ring.visible=clue.visible=zoneRing.visible=targetRing.visible=false;
+      for(const border of borders)border.visible=false;
+    }
+    shade.count=0;
+    contact(player,.62,.54);contact(pup,.61,1.1);contact(wolf,.73,1.26);
+    for(const model of figures.values())contact(model,1.03,1.24);
+    for(const model of staffModels.values())contact(model,.62,.54);
+    shade.instanceMatrix.needsUpdate=true;
+    wildlife(game,t,sky,light.darkness,focus,portraitMode||book);
+    weatherView.draw(sky,t,{x:book?x:focus.x,z:book?z:focus.z,near,firstPerson:book||portraitMode,camera,darkness:light.darkness});
+    renderer.render(scene,book?firstPerson:portraitMode?portraitLens:camera);
   }
   function toScreen(x,z,y=1){
     projected.set(x,height(x,z)+y,z).project(camera);
@@ -1385,7 +1642,19 @@ export function createWorld(canvas){
       mapBounds.centerZ-mapBounds.halfDepth,mapBounds.centerZ+mapBounds.halfDepth);
     return true;
   }
-  return {draw,pick,toScreen,viewFootprint,troughSiteClear,
+  function capture(copy){
+    const guides=[ring,targetRing,zoneRing,clue,...borders];
+    const saved=guides.map(item=>item.visible);
+    try{
+      for(const item of guides)item.visible=false;
+      // Copy synchronously before WebGL releases the drawing buffer.
+      renderer.render(scene,portraitMode?portraitLens:camera);
+      return copy();
+    }finally{
+      guides.forEach((item,i)=>item.visible=saved[i]);
+    }
+  }
+  return {draw,pick,toScreen,viewFootprint,troughSiteClear,capture,
     book:on=>{if(book!==on)bookImage='';book=on;},
     shopCounter:on=>{
       if(on&&!atCounter)shopGreetsAt=matchMedia('(prefers-reduced-motion: reduce)').matches?Infinity:0;
@@ -1398,5 +1667,5 @@ export function createWorld(canvas){
     zoom:d=>zoom=Math.min(observe?4.35:2.35,Math.max(.72,zoom+d)),
     previewEnclosure:stage=>{previewStage=stage;},
     inspectPlace:place=>{pannedFocus=null;inspection=place;observe='place';near=true;atlas=false;snapFocus=true;zoom=2.25;angle=.34;},
-    view:mode=>{snapFocus=!!pannedFocus||mode!=='ranch';pannedFocus=null;inspection=null;observe=['sheep','dog','player'].includes(mode)?mode:'';near=mode==='follow'||!!observe;atlas=mode==='atlas';zoom=observe?3.65:near?1.65:1;angle=.34;}};
+    view:mode=>{snapFocus=!!pannedFocus||mode!=='ranch';pannedFocus=null;inspection=null;observe=['sheep','dog','player'].includes(mode)?mode:'';near=mode==='follow'||!!observe;atlas=mode==='atlas';zoom=observe?3.65:near?1.65:1;angle=observe?.18:.34;}};
 }

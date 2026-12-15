@@ -1,7 +1,7 @@
 import * as T from './vendor/three.module.js';
 
 const looks={
-  sun:{top:'#e9ece1',horizon:'#f7eed7',ambient:'#fff1d5',key:'#ffe5b3',cloud:'#fff6df',wind:.23,cover:4,near:39,far:135},
+  sun:{top:'#95d3ed',horizon:'#fff2d1',ambient:'#fff8ec',key:'#fff0d0',cloud:'#fff6df',wind:.23,cover:4,near:39,far:135},
   cloud:{top:'#c5d4d9',horizon:'#e8e9dc',ambient:'#edf2f5',key:'#eff4ff',cloud:'#d7e1e7',wind:.52,cover:8,near:38,far:112},
   rain:{top:'#8faab1',horizon:'#c8d6ce',ambient:'#deedf6',key:'#baccda',cloud:'#a1aeb6',wind:1,cover:9,near:20,far:84},
   snow:{top:'#ccdbe5',horizon:'#eff0e8',ambient:'#e7f0fc',key:'#d9e7f5',cloud:'#e2e9f3',wind:.64,cover:7,near:22,far:95},

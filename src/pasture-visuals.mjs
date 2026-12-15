@@ -1,5 +1,5 @@
 import * as T from './vendor/three.module.js';
-import {grazingPlots,landOpen,pastureDrought,pastureOpen,underBuiltTrough,wildGrassPatches} from './game.mjs';
+import {grazingPlots,landOpen,pastureDrought,pastureOpen,underBuiltTrough,wildGrassPatches} from './game.mjs?v=0.7.0';
 import {pastureCoverage,pastureDistance,pastureGridSize} from './pasture-growth.mjs';
 import {wildGrassCover} from './wild-grass.mjs';
 

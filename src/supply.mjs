@@ -1,5 +1,5 @@
 import {cropStock,crops,nearShop,pinCropOrder,useCropStock} from './farming.mjs?v=0.6.6';
-import {freeSeasonDays,recordDiary,seasons} from './game.mjs';
+import {freeSeasonDays,recordDiary,seasons} from './game.mjs?v=0.7.0';
 
 export const supplyStages=[
   {id:'first',name:'溪谷初供',items:{corn:2,wool:2},reward:68},

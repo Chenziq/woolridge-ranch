@@ -1,3 +1,4 @@
+import {ensureFlockWish,recordFlockCare} from './flock-wishes.mjs';
 import {expirePineSupply,initializePineSupply} from './seasonal-supply.mjs?v=0.6.7';
 import {freeSeasonDays} from './seasonal-stock.mjs';
 import {initializeLargeFarm,largeFarmBuilt} from './large-farm.mjs?v=0.6.6';
@@ -16,8 +17,8 @@ import {nextWorkerDay,outstandingShifts,stepWorkers,takeoverWorker,workerSheepDi
 import {startRainPatrol} from './patrol.mjs';
 import {advanceRanchClock,currentWeather,dayEnd,dayStart,duskStart,formatRanchTime,isNight,migrateRanchClock,overnightWeather,ranchLight,ranchMinute,rainedToday,wolfCheckTime} from './daylight.mjs';
 export const seasons = [
-  { name:'春',grass:'#91ac5c',meadow:'#b3ba6c',trees:'#6c9548',grow:16 },
-  { name:'夏',grass:'#84a94b',meadow:'#b9be61',trees:'#56823b',grow:12 },
+  { name:'春',grass:'#82b95d',meadow:'#bcd86b',trees:'#609c46',grow:16 },
+  { name:'夏',grass:'#65af56',meadow:'#a8ce5c',trees:'#488843',grow:12 },
   { name:'秋',grass:'#b39852',meadow:'#cea75f',trees:'#bd7847',grow:8 },
   { name:'冬',grass:'#bcc7b8',meadow:'#dce1d4',trees:'#738e87',grow:4 },
 ];
@@ -238,6 +239,7 @@ export function newGame(){
   expirePineSupply(game);
   initializeFarm(game);
   initializeEnclosure(game);
+  ensureFlockWish(game);
   return game;
 }
 export function upgradeSave(game){
@@ -291,6 +293,7 @@ export function upgradeSave(game){
     sheep.thirst??=27+sheep.id%4*5;
   }
   separateSheep(game,game.sheep.filter(s=>!s.missing),14);
+  ensureFlockWish(game);
   return game;
 }
 export function facilityReady(game,id){
@@ -413,7 +416,9 @@ export function feed(game,extra=false){
   game.fed=true;game.task.fed=true;
   for(const s of present){
     s.comfort=clamp(s.comfort+(meal?12:hay?9:bonus?15:7),0,100);
+    const before=s.hunger;
     s.hunger=clamp(s.hunger-(meal?45:hay?42:bonus?53:28),0,100);
+    recordFlockCare(game,s,'eat',before-s.hunger);
   }
   return true;
 }
@@ -421,7 +426,9 @@ export const canWaterInPen=(game,s)=>game.rank>=2&&s.home&&!s.missing&&s.thirst>
 export function waterPen(game){
   const animals=game.sheep.filter(s=>canWaterInPen(game,s));
   for(const s of animals){
+    const before=s.thirst;
     s.thirst=Math.max(8,s.thirst-55);
+    recordFlockCare(game,s,'drink',before-s.thirst);
     s.penWatered=game.day;
   }
   return animals.length;
@@ -452,6 +459,7 @@ export function cutHay(game){
 export function pet(game,id){
   const s=game.sheep.find(a=>a.id===id);
   if(!s || s.petted===game.day || s.missing)return false;
+  recordFlockCare(game,s,'pet');
   s.petted=game.day;s.bond=clamp(s.bond+5,0,100);s.comfort=clamp(s.comfort+4,0,100);
   return true;
 }
@@ -629,7 +637,9 @@ function drink(game,s,dt,walking,points,claims,assignedWell){
   }
   s.drinking=true;s.heading=Math.atan2(clamp(s.x,well.tankX-1.3,well.tankX+1.3)-s.x,well.tankZ-s.z);
   if(Math.hypot(s.vx,s.vz)<.85){
+    const before=s.thirst;
     s.thirst=Math.max(7,s.thirst-dt*7);
+    recordFlockCare(game,s,'drink',before-s.thirst);
   }
   return null;
 }
@@ -662,6 +672,7 @@ function graze(game,s,dt,walking,assigned=false){
       const inField=pastureDistance(field,x,z)<1;
       markGrazing(cells,field,inField?x:s.x,inField?z:s.z,consumed);
       s.hunger-=meal;
+      recordFlockCare(game,s,'eat',meal);
       if(game.rank!==2||game.task.whistled&&plot===game.plot&&dist(game.player,field)<field.rx+2.8)game.task.grazed=true;
       if(game.task.rotationPlot===plot)game.task.rotated=true;
     }
@@ -683,6 +694,7 @@ function graze(game,s,dt,walking,assigned=false){
   if(stopped&&mealSize>0){
     const eaten=biteWildGrass(game,patch,mealSize*.27);
     s.hunger-=eaten/.27;
+    recordFlockCare(game,s,'eat',eaten/.27);
     if(eaten>0&&game.rank!==2)game.task.grazed=true;
   }
   return null;
@@ -731,6 +743,7 @@ export function board(game,id,back=false){
   const cost=game.firstPair?12:0;
   if(game.rank<7 || !s?.home || !adult(s) || s.pregnancy || s.missing || staffHasSheep(game,s) || game.sheep.length<=2 || game.coins<cost)return false;
   game.coins-=cost;game.sheep=game.sheep.filter(a=>a!==s);game.boarded.push(s);
+  ensureFlockWish(game);
   return true;
 }
 const cluesEast=[{x:6,z:5},{x:3,z:.7},{x:5,z:-5}];
@@ -849,6 +862,7 @@ export function assist(game){
   if(e?.type!=='missing'||assistWait(game))return false;
   const s=game.sheep.find(a=>a.id===e.sheep);
   Object.assign(s,{home:true,missing:false,x:13,z:-8,comfort:Math.max(20,s.comfort-7)});
+  recordFlockCare(game,s,'home');
   game.event=null;game.pup.trail=null;recordDiary(game,'邻居协助找回了'+s.name);game.task.found=true;if(e.afterWolf)game.task.wolf=true;game.lastEvent=game.day;return true;
 }
 const summerWeather=['rain','cloud','sun','sun','sun','cloud','rain'];
@@ -998,6 +1012,7 @@ export function evening(game,{automatic=false}={}){
   spread(game);
   game.nightWatch=null;
   if(game.rank>=5&&game.day-game.lastEvent>=3&&game.day%11===8)makeEvent(game,'missing');
+  ensureFlockWish(game);
   return true;
 }
 export function resetFlock(game){
@@ -1197,6 +1212,20 @@ export function sendDog(game,x,z,skill){
   game.pup.command={x,z,skill,seconds:[0,13,18,25][skill], marked:[]};
   return true;
 }
+// Mark the far side of a straggler. Walking there still uses normal navigation.
+export function herdingStep(game){
+  if(game.rank!==1||game.reward)return null;
+  const gate={x:pen.gate,z:pen.front};
+  const sheep=game.sheep.filter(s=>!s.home&&!s.guided&&!s.missing)
+    .sort((a,b)=>dist(b,gate)-dist(a,gate))[0];
+  if(!sheep)return null;
+  for(const reach of [1.85,1.25,.7]){
+    const away=steer(gate,sheep,reach);
+    const x=sheep.x+away.x,z=sheep.z+away.z;
+    if(!blocked(sheep,x,z,game))return {x,z};
+  }
+  return {x:sheep.x,z:sheep.z};
+}
 export function step(game,dt,direction={x:0,z:0}){
   const {player,pup,sheep}=game;
   const needsTime=dt*.80;
@@ -1305,8 +1334,15 @@ export function step(game,dt,direction={x:0,z:0}){
     if(game.runningIn && !s.home)s.guided=15;
     s.mood=Math.max(0,s.mood-dt);
     s.guided=Math.max(0,(s.guided||0)-dt);
-    if(game.rank===1&&!s.home&&!s.guided&&s.x>pen.left&&s.x<pen.right&&s.z>=pen.front&&s.z<pen.front+2.65&&
-      player.z>s.z+.65&&dist(s,player)<4.3)s.guided=12;
+    if(game.rank===1&&!s.home&&!s.guided){
+      const distance=dist(s,player);
+      const towardGate=steer(s,{x:pen.gate,z:pen.front},1);
+      const alignment=(s.x-player.x)*towardGate.x+(s.z-player.z)*towardGate.z;
+      const inQueue=s.x>pen.left&&s.x<pen.right&&s.z>=pen.front&&s.z<pen.front+2.65;
+      // In the tutorial, approaching from behind teaches the flock which gate to use.
+      if(inQueue&&player.z>s.z+.65&&distance<4.3||
+          distance<3.25&&alignment>distance*.56&&(walking||player.motion))s.guided=18;
+    }
     const order=directives.get(s.id);
     if(order){
       s.mood=0;s.guided=0;s.rally=null;
@@ -1356,6 +1392,7 @@ export function step(game,dt,direction={x:0,z:0}){
     if(!s.home&&inside(s.x,s.z,game)){
       s.home=true;s.guided=0;s.mood=0;
       if(game.event?.type==='missing' && game.event.sheep===s.id){game.task.found=true;recordDiary(game,'找回了'+s.name);if(game.event.afterWolf)game.task.wolf=true;game.event=null;game.pup.trail=null;}
+      recordFlockCare(game,s,'home');
       if(s.guidedBy===1)game.task.driven=true;
       if(s.guidedBy===3)game.task.escorted=true;
     }

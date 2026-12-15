@@ -8,9 +8,10 @@
   <meta name="theme-color" content="#181f31" media="(prefers-color-scheme: dark)">
   <meta name="description" content="在四季轮转的山谷里放牧、养羊、训练麦芽，把旧牧场一点点经营起来。">
   <title>牧场好手</title>
-  <link rel="stylesheet" href="./styles.css?v=0.6.7">
+  <link rel="stylesheet" href="./styles.css?v=0.7.0">
 </head>
 <body>
+  <div id="loading-ranch" role="status"><div>溪谷牧场</div><span>正在准备牧场…</span></div>
   <header class="header">
     <div class="brand">
       <span class="brand-mark" aria-hidden="true">
@@ -86,9 +87,9 @@
       </div>
     </section>
     <div class="view">
-      <button id="atlas-view" aria-pressed="false">土地全览</button>
+      <button id="atlas-view" aria-pressed="false" aria-label="土地全览"><span class="atlas-long">土地</span>全览</button>
       <button id="camera" aria-label="切换近景" title="切换近景"><span data-icon="view"></span><span id="view-label">牧场全景</span></button>
-      <button id="grab-view" type="button" aria-pressed="false" title="拖动牧场画面"><span data-icon="hand"></span><span>抓手</span></button>
+      <button id="grab-view" aria-label="抓手，拖动牧场画面" type="button" aria-pressed="false" title="拖动牧场画面"><span data-icon="hand"></span><span>抓手</span></button>
       <button id="plus" class="circle" aria-label="放大" title="放大"><span data-icon="plus"></span></button>
       <button id="minus" class="circle" aria-label="缩小" title="缩小"><span data-icon="minus"></span></button>
     </div>
@@ -133,7 +134,7 @@
     <section class="diary-overlay" id="diary" role="dialog" aria-modal="true" aria-label="牧场日记" hidden>
       <div class="diary-stage">
         <div class="diary-cover">
-          <header class="diary-header"><strong><span data-icon="book"></span> 牧场日记</strong><button id="close-diary" class="circle" aria-label="合上日记本" data-icon="close"></button></header>
+          <header class="diary-header"><strong><span data-icon="book"></span> 牧场日记</strong><select id="diary-chapters" aria-label="跳转到日记章节"></select><button id="close-diary" class="circle" aria-label="合上日记本" data-icon="close"></button></header>
           <div id="diary-page" class="diary-page" tabindex="0" aria-label="日记内容"></div>
           <footer class="diary-footer">
             <button type="button" id="prev-page">上一页</button><span id="page-index" aria-live="polite"></span><button type="button" id="next-page">下一页</button>
@@ -173,7 +174,20 @@
       </div>
       <div id="notice" class="notice" role="status" hidden></div>
     </div>
-    <div class="world-caption"><span data-icon="pin"></span> 溪谷牧场</div>
+    <div id="portrait-bar" hidden>
+      <button id="portrait-back" aria-label="上一个角色">‹</button>
+      <span id="portrait-name"></span>
+      <button id="portrait-next" aria-label="下一个角色">›</button>
+      <button id="portrait-pet">摸摸</button>
+      <button id="portrait-close" aria-label="退出近看" data-icon="close"></button>
+    </div>
+    <button id="herding-step" type="button" aria-label="走到金色脚印，靠近羊群" hidden>
+      <svg viewBox="0 0 34 34" aria-hidden="true" fill="currentColor">
+        <g transform="rotate(-12 10 17)"><path d="M4 15C4 1 15 2 15 11L14 18H5ZM6 21H14V24Q9 30 6 24Z"/></g>
+        <g transform="translate(13 4) rotate(12 10 17)"><path d="M4 15C4 1 15 2 15 11L14 18H5ZM6 21H14V24Q9 30 6 24Z"/></g>
+      </svg>
+    </button>
+    <button id="postcard" class="world-caption" aria-label="拍一张牧场明信片" title="拍一张牧场明信片"><span data-icon="photo"></span><span>拍照</span></button>
     <div id="fallback" class="fallback" hidden>需要支持 WebGL 2 的浏览器来进入牧场。</div>
   </main>
   <footer class="footer">
@@ -187,7 +201,19 @@
     </nav>
     <button id="evening" class="primary"><span data-icon="moon"></span><span id="evening-label">结束今天</span></button>
   </footer>
+  <dialog id="postcard-dialog" aria-label="溪谷明信片">
+    <img id="postcard-preview" alt="带有日期的牧场实景明信片，可长按保存">
+    <div><button id="postcard-exit">返回牧场</button><a id="postcard-save" download>保存图片</a></div>
+  </dialog>
   <dialog id="scene-transition" class="scene-transition" aria-labelledby="scene-title">
+    <div id="title-screen">
+      <div class="ranch-logo">
+        <h2 id="game-title" aria-label="牧场好手"><b>牧</b><b>场</b><b>好</b><b>手</b></h2>
+        <div lang="en">Woolridge Ranch</div>
+      </div>
+      <div class="drift" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+      <button id="start-ranch" type="button">走进牧场<span data-icon="play"></span></button>
+    </div>
     <div class="scene-card">
       <div id="scene-copy" aria-live="polite">
         <p id="scene-chapter" class="scene-chapter"></p>
@@ -205,6 +231,6 @@
     <p>读取最新存档后即可继续经营。</p>
     <button id="reload-save" class="primary" type="button">读取最新进度</button>
   </dialog>
-  <script type="module" src="./main.mjs?v=0.6.7"></script>
+  <script type="module" src="./main.mjs?v=0.7.0"></script>
 </body>
 </html>

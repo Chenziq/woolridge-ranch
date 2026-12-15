@@ -1,3 +1,6 @@
+import {loadModels} from './model-library.mjs';
+import {flockWishPanel,claimFlockWish} from './flock-wishes.mjs';
+import {makePostcard} from './postcard.mjs';
 import * as pineSupply from './seasonal-supply.mjs?v=0.6.7';
 import * as large from './large-farm.mjs?v=0.6.6';
 import * as compost from './compost.mjs';
@@ -5,20 +8,21 @@ import * as nursery from './nursery.mjs?v=0.6.6';
 import * as geese from './geese.mjs?v=0.6.6';
 import * as ducks from './ducks.mjs?v=0.6.6';
 import * as poultry from './chickens.mjs?v=0.6.6';
-import * as gameApi from './game.mjs?v=0.6.7';
+import * as gameApi from './game.mjs?v=0.7.0';
 import {construct,pending,profile,ready,objective,ranks,chapterChecklist} from './campaign.mjs';
-import {createWorld} from './world.mjs?v=0.6.7';
-import {createMinimap} from './minimap.mjs?v=0.6.7';
+import {createWorld} from './world.mjs?v=0.7.0';
+import {createMinimap} from './minimap.mjs?v=0.7.0';
 import * as farm from './farming.mjs?v=0.6.6';
 import * as staff from './workers.mjs?v=0.6.6';
 import * as enclosure from './enclosure.mjs';
-import {chickenOrderRow,chickenPanel,duckOrderRow,duckPanel,gooseOrderRow,goosePanel,nurseryPanel,compostPanel,largeFarmPanel,batchFeedPanel,winterSupplyPanel,crewPanel,diaryShopOrder,enclosureConditions,enclosurePanel,farmPanel,fieldStatus,shopConversation,shopPanel,supplyPanel,workerStatus} from './farm-ui.mjs?v=0.6.7';
-import {deliverSupply,supplyPlan} from './supply.mjs?v=0.6.6';
+import {chickenOrderRow,chickenPanel,duckOrderRow,duckPanel,gooseOrderRow,goosePanel,nurseryPanel,compostPanel,largeFarmPanel,batchFeedPanel,winterSupplyPanel,crewPanel,diaryShopOrder,enclosureConditions,enclosurePanel,farmPanel,fieldStatus,shopConversation,shopPanel,supplyPanel,workerStatus} from './farm-ui.mjs?v=0.7.0';
+import {deliverSupply,supplyPlan} from './supply.mjs?v=0.7.0';
 import {activePatrol,clearPatrolSite,nearPatrolSite,patrolReward,patrolSitePending,patrolSites} from './patrol.mjs';
 import {clockProgress,currentWeather,dayStart,duskStart,formatRanchTime,isNight,nightForecast,nightStart,ranchLight,ranchMinute} from './daylight.mjs';
-import {createRanchAudio} from './audio.mjs?v=0.6.5';
+import {createRanchAudio} from './audio.mjs?v=0.7.0';
 
 const svg = {
+  photo:'<path d="M4 7h3l2-3h6l2 3h3a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2Z"/><circle cx="12" cy="13" r="4"/><path d="M19 10h.1"/>',
   expand:'<path d="M5 9V5h4m6 0h4v4m0 6v4h-4m-6 0H5v-4"/>',
   chicken:'<path d="M17.4 12.5c2.7 4.3-.9 7-5 7-4.5 0-7.3-2.7-7.9-7.6l3.5 2c1.4-2 3.5-3 5.1-2.5V8.2c0-2 1.6-3.7 3.5-3.7 2 0 3.3 1.4 3.3 3.4l2 1.3-2.6 1.2-1.9 2.1ZM15 4.8V3m2 1.5V2.7m.6 5h.1M10 19.2v2m4-1.8v1.8"/>',
   duck:'<path d="M5.4 14.1c1.4-.6 2.9-2.7 6.5-2.4l.2-3.2a3.7 3.7 0 0 1 7.1-.7L22 9l-2.1 2.4-2.3.2c2.2 1.9 2.2 4.3-.3 6H9.1c-2.9 0-4.8-1.4-6.4-3.8l2.7.3Zm10.3-5.8h.1M3 21c1.5-1 3-1 4.5 0 1.5-1 3-1 4.5 0 1.5-1 3-1 4.5 0 1.5-1 3-1 4.5 0"/>',
@@ -66,13 +70,18 @@ try{savedValue=localStorage.getItem(storageKey);game=JSON.parse(savedValue);}cat
 let firstOpening=game?.version!==2||!ranks[game.rank-1]||!Array.isArray(game.sheep)||!game.sheep.length;
 if(firstOpening)game=gameApi.newGame();
 gameApi.upgradeSave(game);
+if(firstOpening){
+  const art=new Image();
+  art.src=matchMedia('(max-aspect-ratio:9/10)').matches?'./cover-tall.jpg':'./cover-wide.jpg';
+}
 const canvas=$('world');
 let world;
 const minimap=createMinimap($('minimap-canvas'),{viewport:()=>world?.viewFootprint?.()});
 const mapDialog=$('world-map'),mapCanvas=$('world-map-canvas');
-const sceneDialog=$('scene-transition');
+const sceneDialog=$('scene-transition'),photoDialog=$('postcard-dialog');
 const largeMap=createMinimap(mapCanvas,{large:true});
 let mapPins=[],mapLinks=[],mapPlacement=null;
+await loadModels();
 try{world=createWorld(canvas);}catch(error){console.error(error);$('fallback').hidden=false;}
 let selected=null, panel='', command=0, paused=false, near=false, atlas=false, observing='', noticeTime, previous=performance.now(), lastWrite=0,lastUi=0, pointerDown=null;
 let grabbing=false;
@@ -90,15 +99,15 @@ const gooseDiaryPage=()=>duckDiaryPage()+1;
 const nurseryDiaryPage=()=>gooseDiaryPage()+1;
 const largeFarmDiaryPage=()=>nurseryDiaryPage()+1;
 const diaryLength=()=>coopDiaryPage()+Number(poultry.coopUnlocked(game))+Number(ducks.duckYardUnlocked(game))+Number(geese.gooseYardUnlocked(game))+Number(nursery.nurseryUnlocked(game))+Number(large.largeFarmUnlocked(game));
-const releaseVersion='0.6.7';
+const releaseVersion='0.7.0';
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
 const openingScenes=[
   {title:'沿溪而来',story:'你沿着溪流走进山谷，来接手一座空置的老牧场。',
-    camera:{x:-8,z:8,size:38,width:33,angle:.50,panX:10,panZ:-4,turn:-.20}},
+    camera:{x:-7,z:5,size:17,width:13,angle:.50,panX:8,panZ:-7,turn:-.20}},
   {title:'牧场的旧木栏',story:'旧木栏还能用。把羊赶到圈门前，它们今晚就有地方歇脚。',
-    camera:{x:15,z:-6,size:19,width:16,angle:.56,panX:1,panZ:3,turn:-.20}},
+    camera:{x:13,z:-4,size:12,width:10,angle:.56,panX:2,panZ:2,turn:-.20}},
   {title:'山谷的第一天',story:'雪球、布丁、芝麻和奶盖就在附近。先把四只羊赶回木栏，再喂它们一顿草料。',
-    camera:{x:14,z:3,size:13,width:10.6,angle:.35,panX:-1,panZ:1,turn:.12}},
+    camera:{portrait:true,x:14,z:4.8,size:6.6,width:5.7,angle:-.56,turn:.53}},
 ];
 let scene=null,sceneTimer;
 const keys=new Set();
@@ -160,16 +169,24 @@ function showScene(kind){
   document.body.dataset.scene=kind;
   sceneDialog.dataset.kind=kind;
   sceneDialog.showModal();
-  $('scene-next').focus({preventScroll:true});
+  sceneDialog.setAttribute('aria-labelledby',kind==='title'?'game-title':'scene-title');
+  $(kind==='title'?'start-ranch':'scene-next').focus({preventScroll:true});
 }
 function startOpening(replay=false){
   if(scene||saveStale)return;
   if(panel)setPanel(panel);
-  scene={kind:'opening',ranch:gameApi.newGame(),replay,index:0};
+  scene={kind:'opening',ranch:gameApi.newGame(),replay,index:-1};
   show('scene-skip',true);
-  showOpeningBeat(0);
-  showScene('opening');
+  showScene('title');
 }
+$('start-ranch').onclick=()=>{
+  if(scene?.index!==-1)return;
+  document.body.dataset.scene=sceneDialog.dataset.kind='opening';
+  sceneDialog.setAttribute('aria-labelledby','scene-title');
+  syncAudio(true);
+  showOpeningBeat(0);
+  $('scene-next').focus({preventScroll:true});
+};
 function finishScene(){
   if(!scene)return;
   const ending=scene;
@@ -229,6 +246,7 @@ function volumeControl(channel,label,toggle){
     '%"><output id="'+id+'-reading" for="'+id+'" aria-hidden="true">'+volume+'%</output></div></div>';
 }
 function setPanel(name){
+  if(inPortrait()&&name&&panel!==name)setFollowView(true);
   if(panel==='enclosure'&&name!=='enclosure')world?.previewEnclosure(0);
   const wasDiary=panel==='book',wasCounter=panel==='counter';
   panel=panel===name?'':name;
@@ -350,8 +368,7 @@ function updateSheepReadings(){
     }
     return;
   }
-  const waterButton=body.querySelector('[data-action="waterPen"]');
-  if(waterButton)waterButton.disabled=!game.sheep.some(s=>gameApi.canWaterInPen(game,s));
+  for(const waterButton of body.querySelectorAll('[data-action="waterPen"]'))waterButton.disabled=!game.sheep.some(s=>gameApi.canWaterInPen(game,s));
   const shearButton=body.querySelector('[data-action="shearFlock"]');
   if(shearButton){
     const count=shearableCount();
@@ -372,7 +389,8 @@ function animalPanel(s){
     '<p>成年亲代舒适度至少 60。羔羊出生后需 3 个照料日长成青年。</p>'+row('邻场预约',game.firstPair?'45 金币。优先使用无近亲记录的公羊。':'首胎可免费预约。',action('确认配对','pair',{value:s.id+',neighbor',disabled:s.comfort<60||s.missing}))+
     game.sheep.filter(a=>a.age>=7&&a.sex==='公').map(a=>row(a.name,'本场公羊 · 舒适度 '+a.comfort,action('配对','pair',{value:s.id+','+a.id}))).join('')):'';
   return action('返回羊群','group')+'<div class="hero-row"><span class="portrait">'+icon('sheep')+'</span><div><strong>'+s.name+'</strong><small>'+gameApi.ageText(s)+' · '+s.sex+' · '+s.temper+'</small></div></div>'+
-    row('舒适度 '+s.comfort+' / 100','亲密度 '+s.bond+' / 100',action('摸摸它','pet',{value:s.id,disabled:s.petted===game.day||s.missing}))+
+    flockWishPanel(game,panelUi,s.id)+
+    row('舒适度 '+s.comfort+' / 100','亲密度 '+s.bond+' / 100',game.flockWish?.sheepId===s.id&&game.flockWish.kind==='pet'&&!game.flockWish.done?'':action('摸摸它','pet',{value:s.id,disabled:s.petted===game.day||s.missing}))+
     row(liveSheep('hunger',hungerReading(s)),liveSheep('hunger-detail',hungerDetail(s)))+
     row(liveSheep('thirst',thirstReading(s)),liveSheep('thirst-detail',thirstDetail(s)))+
     stack(action('近看这只羊','inspectSheep',{value:s.id,disabled:s.missing}))+wool+family+parenting+(game.rank>=7?row('邻场寄养',game.firstPair?'12 金币 · 保留个体与家谱':'首胎准备期间免费',action('寄养','board',{value:s.id,disabled:!s.home||s.age<7||s.pregnancy||s.missing})):'');
@@ -496,7 +514,7 @@ function renderDiary(){
   const focusToken=original?.dataset?.action?[original.dataset.action,original.dataset.value]:null;
   const sections=[
     ()=>'<p>第 '+game.day+' 天 · '+gameApi.seasons[game.season].name+'季 · '+gameApi.weather[currentWeather(game)].name+'</p>'+
-      chapterGuide()+
+      flockWishPanel(game,panelUi)+chapterGuide()+
       '<p>羊会自己吃正式草场的草，也会吃已开放土地上的野草。野草草量较少，吃完会在原地慢慢长回来。</p>'+
       (game.pasture<1?'<p>西岸轮牧地在牧场 6 级建设轮牧草场后开放。</p>':'')+
       gameApi.grazingPlots.map((field,i)=>gameApi.pastureOpen(game,i)?row(field.name,
@@ -534,6 +552,10 @@ function renderDiary(){
     diaryPage===duckDiaryPage()?'<h2>溪边鸭栏</h2>'+duckPanel(game,panelUi,{remote:true}):
     diaryPage===coopDiaryPage()?'<h2>松林鸡舍</h2>'+chickenPanel(game,panelUi,{remote:true}):
     '<h2>'+diaryChapters[diaryPage]+'</h2>'+sections[diaryPage]();
+  const chapters=diaryChapters.slice(0,coopDiaryPage()).concat('松林鸡舍','溪边鸭栏','林缘鹅苑','松林孵化间','松林大农场').slice(0,diaryLength());
+  const menu=$('diary-chapters');
+  menu.replaceChildren(...chapters.map((label,i)=>new Option((i+1)+' · '+label,i)));
+  menu.value=String(diaryPage);
   text('page-index',String(diaryPage+1)+' / '+diaryLength());
   $('prev-page').disabled=diaryPage===0;
   $('next-page').disabled=diaryPage===diaryLength()-1;
@@ -639,7 +661,7 @@ function renderPanel(){
     const home=gameApi.homeCount(game);
     const feedReady=game.rank===1?home===game.sheep.length:home>0;
     const shearable=game.rank>=3&&!s?shearableCount():0;
-    html=s?animalPanel(s):
+    html=s?animalPanel(s):flockWishPanel(game,panelUi)+
       '<p>'+game.sheep.length+' / '+gameApi.capacity(game)+' 个在场羊位。'+(game.rank===1?'等四只羊都进圈，再一起喂草。':'回圈后可以补饲，点「档案」可查看个体状态。')+'</p>'+
       stack(action(game.fed?'今天已喂草':'喂基础草料','feed',{disabled:game.fed||!feedReady,primary:true}),
         ...(game.rank>=2?[action('给圈内羊补水','waterPen',{disabled:!game.sheep.some(s=>gameApi.canWaterInPen(game,s))})]:[]),
@@ -803,6 +825,11 @@ function renderPanel(){
     stack(action('重看开场','replayOpening'))+
     '<section class="settings-about" aria-label="开发者信息"><h3>开发者信息</h3><dl><div><dt>开发协作</dt><dd>Codex</dd></div><div><dt>3D 引擎</dt><dd>Three.js</dd></div><div><dt>当前版本</dt><dd><strong>v'+releaseVersion+'</strong></dd></div></dl></section>'+
     '<details class="settings-section" open><summary>更新日志</summary><strong class="release-version">v'+releaseVersion+'</strong><ul>'+
+    '<li>新绘开场、四季花木与溪流。用 Blender 重做羊群、牧羊人、麦芽、水槽和牧场道具。</li>'+
+    '<li>第一天跟着金色脚印学赶羊，点羊群里的「近看这只羊」观察它的动作。</li>'+
+    '<li>每天在「羊群」里看看谁有新心愿。完成心愿可以增加亲密度并领取金币。</li>'+
+    '<li>用相机保存牧场明信片。翻开日记本，点上方目录就能跳到任意已开放章节。</li></ul>'+
+    '<strong class="release-version">v0.6.7</strong><ul>'+
     '<li>累计交齐春夏秋冬四种松林订单，可在日记领取年度奖励并解锁进阶供货。</li></ul>'+
     '<strong class="release-version">v0.6.6</strong><ul>'+
     '<li>首单冬季供货后开放四季订单，日记可查看下季预告并提前备货。</li></ul>'+
@@ -880,7 +907,7 @@ function renderPanel(){
 const mapTags=[];
 const touchMapTags=matchMedia('(max-width:570px), (pointer:coarse)');
 const mapTagIcons={nursery:'egg',coop:'chicken',ducks:'duck',geese:'goose',water:'drop',land:'lock',patrol:'hammer'};
-const mapTagHud=[...$('playfield').querySelectorAll('.assignment,.right-top,.minimap,.view,.field-messages,.panel')];
+const mapTagHud=[...$('playfield').querySelectorAll('.assignment,.right-top,.minimap,.view,.field-messages,.panel,#postcard,#herding-step')];
 const mapTagOffsets=[0,-34,34,-54,54].flatMap(x=>[0,-25,25,-50,50,-75,75,-100,100].map(y=>[x,y]));
 mapTagOffsets.sort(([ax,ay],[bx,by])=>ax*ax+ay*ay-bx*bx-by*by);
 const grazingTagOffsets=mapTagOffsets.concat(mapTagOffsets.filter(([x,y])=>x||y).map(([x,y])=>[x*3,y*3]));
@@ -943,7 +970,7 @@ function addMapTag(tag){
   mapTags.push(tag);
 }
 initialMapTags.forEach(addMapTag);
-const playing=()=>!document.hidden&&!saveStale&&!scene&&!paused&&!mapDialog.open&&panel!=='book'&&panel!=='counter'&&panel!=='settings';
+const playing=()=>!document.hidden&&!saveStale&&!scene&&!paused&&!mapDialog.open&&!photoDialog.open&&panel!=='book'&&panel!=='counter'&&panel!=='settings';
 const clockPercent=minute=>clockProgress(minute)*100+'%';
 $('date').style.setProperty('--dusk-point',clockPercent(duskStart));
 $('date').style.setProperty('--night-point',clockPercent(nightStart));
@@ -975,17 +1002,36 @@ function updateClock(light,weatherIcon,weatherName){
   const label='时钟和天气，'+light.label+' '+clock+'，'+weatherName+(playing()?'':'，时间已暂停');
   if(date.getAttribute('aria-label')!==label)date.setAttribute('aria-label',label);
 }
+let wishState='';
+const careTab=document.querySelector('[data-panel="care"]');
+function updateWish(){
+  const w=game.flockWish;
+  const owner=w&&game.sheep.find(s=>s.id===w.sheepId);
+  const key=[game.day,w?.sheepId,w?.kind,w?.done,w?.claimed,owner?.home,owner?.missing].join('/');
+  if(key===wishState)return;
+  const ready=w?.done&&!w.claimed;
+  careTab.classList.toggle('wish-ready',!!ready);
+  careTab.title=ready?'心愿达成，点击领取奖励':'羊群和今日心愿';
+  if(wishState&&ready&&!game.event&&!panel&&!scene)notify('心愿达成，去「羊群」领取奖励吧。');
+  wishState=key;
+  if(panel==='care')renderPanel();
+}
 function updateUi(){
+  updateWish();
   if(observing==='sheep'&&!game.sheep.some(s=>s.id===selected&&!s.missing)){
     observing='';
     world?.view('follow');
     text('view-label','跟随视角');
   }
+  updatePortrait();
   const total=game.sheep.length, home=gameApi.homeCount(game);
   text('rank',game.free?'自由经营':'牧场 '+game.rank+' 级');
   text('chapter',profile(game).name);
   let goal=profile(game).goal;
+  if(game.rank===1&&home<total)goal=grabbing||observing||!near||atlas||world?.isPanned()?'切回跟随视角，点金色脚印赶羊。':gameApi.herdingStep(game)?
+    '点金色脚印，从羊背后靠近，赶它回圈。':'羊群在进圈，稍等一会儿。';
   if(game.rank===1&&home===total)goal=game.task.fed?'羊群已经安顿好。申请评级，开放日结和口哨。':'四只羊已归圈。打开「羊群」，喂一次基础草料。';
+  if(game.rank===2&&game.lastPlotDay==null)goal='打开日记本，在放牧日程里安排草场，再结束今天。';
   if(game.rank===2&&game.lastPlotDay!=null)goal=game.task.days===0?'放牧地已安排。结束今天，明早羊群会出圈。':
     !game.task.whistled?'走到羊群附近，吹口哨召集它们。':
     game.task.grazed?'已学会放牧。申请评级，开放剪毛和羊毛订单。':
@@ -1096,6 +1142,7 @@ function advance(acceptWork=false,automatic=false){
   const previousHatches=nursery.birdsIn(game,'egg').length,previousYouth=nursery.birdsIn(game,'young').length;
   const previousCompost=game.compost.stock,previousSeason=game.season;
   if(!gameApi.evening(game,{automatic}))return;
+  if(inPortrait())setFollowView(true);
   selected=null;
   if(automatic&&panel&&!['night','dayclose','workclose'].includes(panel))renderPanel();
   else setPanel(panel);
@@ -1137,7 +1184,7 @@ function runAction(name,v){
   const id=Number(v);
   switch(name){
     case 'diaryChapter':openDiaryChapter(id);return;
-    case 'chapterMap':if(panel==='book')setPanel('book');openWorldMap();return;
+    case 'chapterMap':if(panel)setPanel(panel);openWorldMap();return;
     case 'openLargeFarm':openPanel('largeFarm');return;
     case 'buildLargeFarm':
       result=large.buildLargeFarm(game,v==='deposit');
@@ -1442,6 +1489,17 @@ function runAction(name,v){
     }
     case 'cutHay':result=gameApi.cutHay(game);message=result?'收好 1 捆干草，已存入谷仓。':gameApi.hayHarvest(game).reason;break;
     case 'feedHay':result=gameApi.feed(game,'hay');message=result?'已用 1 捆干草给圈内羊补饲。':'需要有羊归圈，并且今天还没补饲。';break;
+    case 'claimFlockWish':{
+      const n=claimFlockWish(game);
+      result=n>0;
+      if(result){
+        const sheep=[...game.sheep,...game.boarded].find(s=>s.id===game.flockWish.sheepId);
+        message='完成了'+sheep.name+'的心愿，收下 '+n+' 金币。';
+        logNote(message);
+        cue='coins';
+      }
+      break;
+    }
     case 'pet':result=gameApi.pet(game,id);break;
     case 'shear':{const n=gameApi.shear(game,id);result=n>0;message='收好 '+n+' 份羊毛。';break;}
     case 'shearFlock':{
@@ -1597,6 +1655,7 @@ $('shop-counter-body').addEventListener('click',e=>{
 });
 $('leave-shop').onclick=()=>runAction('exitShop','');
 $('shopkeeper-chat').onclick=$('shopkeeper-model').onclick=()=>runAction('shopTalk','');
+$('diary-chapters').onchange=e=>openDiaryChapter(Number(e.target.value));
 $('prev-page').onclick=()=>turnDiary(-1);
 $('next-page').onclick=()=>turnDiary(1);
 function updateWatchMap(){
@@ -1902,13 +1961,42 @@ $('promote').onclick=()=>{
   else if(entry==='supply')openDiaryChapter(supplyPage);
   else runAction(entry,'');
 };
+function portraitSubjects(){
+  return [...game.sheep.filter(s=>!s.missing).map(s=>({mode:'sheep',id:s.id,name:s.name})),
+    ...(game.dogOwned?[{mode:'dog',name:'麦芽'}]:[]),{mode:'player',name:'牧羊人'}];
+}
+function inPortrait(){return ['sheep','dog','player'].includes(observing);}
+function updatePortrait(){
+  const active=inPortrait()&&!panel;
+  $('portrait-bar').hidden=!active;
+  if(!active)return;
+  const sheep=game.sheep.find(s=>s.id===selected);
+  text('portrait-name',observing==='player'?'牧羊人':observing==='dog'?'麦芽':sheep?.name??'小羊');
+  show('portrait-pet',observing!=='player');
+  const already=observing==='dog'?game.pup.pettedDay===game.day:sheep?.petted===game.day;
+  $('portrait-pet').disabled=already;
+  text('portrait-pet',already?'已摸摸':'摸摸');
+}
+function changePortrait(dir){
+  const list=portraitSubjects();
+  const index=list.findIndex(s=>s.mode===observing&&(s.mode!=='sheep'||s.id===selected));
+  const to=list[(index+dir+list.length)%list.length];
+  selected=to.id??null;
+  observeCharacter(to.mode,'近看'+to.name);
+}
+$('portrait-back').onclick=()=>changePortrait(-1);
+$('portrait-next').onclick=()=>changePortrait(1);
+$('portrait-close').onclick=()=>setFollowView(true);
+$('portrait-pet').onclick=()=>observing==='dog'?runAction('dogInteraction','pet'):runAction('pet',selected);
 function observeCharacter(mode,label){
+  if(grabbing)setGrab(false);
   atlas=false;near=true;observing=mode;
   world?.view(mode);
   $('atlas-view').setAttribute('aria-pressed','false');
   text('view-label',label);
   $('camera').setAttribute('aria-label','切换全景');
   if(panel)setPanel(panel);
+  updatePortrait();
 }
 function toggleAtlas(on){
   atlas=on;near=false;observing='';
@@ -1921,10 +2009,34 @@ $('atlas-view').onclick=()=>toggleAtlas(!atlas||world?.isPanned());
 function setFollowView(on){
   atlas=false;near=on;observing='';
   world?.view(near?'follow':'ranch');
+  updatePortrait();
   $('atlas-view').setAttribute('aria-pressed','false');
   text('view-label',near?'跟随视角':'牧场全景');
   $('camera').setAttribute('aria-label',near?'切换全景':'切换近景');
 }
+$('postcard').onclick=()=>{
+  if(!world||scene||saveStale||photoDialog.open||panel==='book'||panel==='counter')return;
+  keys.clear();
+  try{
+    const src=world.capture(()=>makePostcard(canvas,{
+      season:gameApi.seasons[game.season].name,day:game.day,time:formatRanchTime(ranchMinute(game)),
+      weather:gameApi.weather[currentWeather(game)].name
+    }));
+    $('postcard-preview').src=src;
+    $('postcard-save').href=src;
+    $('postcard-save').download='溪谷牧场-第'+game.day+'天.png';
+    photoDialog.showModal();
+    audio.play('shutter');
+  }catch(error){
+    console.error(error);
+    notify('照片生成失败，请再试一次。');
+  }
+};
+$('postcard-exit').onclick=()=>photoDialog.close();
+photoDialog.onclose=()=>{
+  $('postcard-preview').removeAttribute('src');
+  $('postcard-save').removeAttribute('href');
+};
 $('camera').onclick=()=>setFollowView(!near||world?.isPanned());
 function setGrab(on){
   grabbing=on;
@@ -1947,9 +2059,9 @@ $('minus').onclick=()=>world?.zoom(-.19);
 const moveKeys=new Set(['w','a','s','d','arrowup','arrowleft','arrowdown','arrowright']);
 const panKeys={arrowup:[0,36],arrowdown:[0,-36],arrowleft:[36,0],arrowright:[-36,0]};
 window.addEventListener('keydown',e=>{
-  if(saveStale||scene||e.metaKey||e.ctrlKey||e.altKey||mapDialog.open)return;
+  if(saveStale||scene||e.metaKey||e.ctrlKey||e.altKey||mapDialog.open||photoDialog.open)return;
   const k=e.key.toLowerCase();
-  if(k==='escape'){keys.clear();command=0;if(panel==='counter')runAction('exitShop','');else if(paused)pause(false);else if(panel)setPanel(panel);else if(grabbing)setGrab(false);updateUi();return;}
+  if(k==='escape'){keys.clear();command=0;if(panel==='counter')runAction('exitShop','');else if(paused)pause(false);else if(panel)setPanel(panel);else if(grabbing)setGrab(false);else if(inPortrait())setFollowView(true);updateUi();return;}
   if(e.target instanceof Element&&e.target.closest('input,select,textarea')&&k!=='tab')return;
   if(panel==='book'||panel==='counter'){
     if(panel==='book'&&(k==='arrowleft'||k==='arrowright')&&!e.target.closest('summary')){e.preventDefault();turnDiary(k==='arrowleft'?-1:1);}
@@ -2020,6 +2132,7 @@ worldSurface.addEventListener('pointerup',e=>{
   pointerDown=null;
   delete canvas.dataset.dragging;
   if(!tap)return;
+  if(inPortrait())return;
   const groundOnly=e.pointerType==='touch'&&game.rank===1;
   const p=world?.pick(e,game,{groundOnly});if(!p)return;
   if(command){
@@ -2106,10 +2219,31 @@ function updateMapTags(){
     }
   }
 }
+const footsteps=$('herding-step');
+let stepTarget=null;
+function updateSteps(){
+  const site=world&&near&&!panel&&!scene&&!paused&&!grabbing&&!observing&&!atlas&&!world.isPanned()&&
+    !game.player.target&&gameApi.herdingStep(game);
+  stepTarget=site||null;
+  if(!site){footsteps.hidden=true;return;}
+  const p=world.toScreen(site.x,site.z,.05);
+  footsteps.hidden=p.x<22||p.x>canvas.clientWidth-22||p.y<26||p.y>canvas.clientHeight-72;
+  // Keep the touch hint beside the shepherd when the first step is very close.
+  const shepherd=world.toScreen(game.player.x,game.player.z,1);
+  const offset=Math.hypot(p.x-shepherd.x,p.y-shepherd.y)<40?(p.x>canvas.clientWidth/2?-46:46):0;
+  footsteps.style.left=Math.round(p.x+offset)+'px';
+  footsteps.style.top=Math.round(p.y)+'px';
+}
+footsteps.onclick=()=>{
+  if(!stepTarget||game.rank!==1||grabbing||!playing())return;
+  game.player.target=stepTarget;
+  game.herdPlot=game.waterStop=null;
+  footsteps.hidden=true;
+};
 function updateMarker(){
   const s=game.sheep.find(a=>a.id===selected&&!a.missing);
   const point=game.event?.sites?.[game.event.clue];
-  const target=panel==='book'?null:point||s;
+  const target=panel==='book'||inPortrait()?null:point||s;
   if(!target||!world){show('marker',false);return;}
   const p=world.toScreen(target.x,target.z,point?1.3:s.age<3?1.13:s.age<7?1.61:2.05);
   Object.assign($('marker').style,{left:p.x+'px',top:p.y+'px'});
@@ -2119,6 +2253,10 @@ function updateMarker(){
 function frame(now){
   const dt=Math.max(0,Math.min(.035,(now-previous)/1000));
   previous=now;
+  if(scene?.index===-1||photoDialog.open){
+    requestAnimationFrame(frame);
+    return;
+  }
   if(playing()){
     const x=Number(keys.has('d')||keys.has('arrowright'))-Number(keys.has('a')||keys.has('arrowleft'));
     const z=Number(keys.has('s')||keys.has('arrowdown'))-Number(keys.has('w')||keys.has('arrowup'));
@@ -2150,7 +2288,7 @@ function frame(now){
     }
     if(gameApi.automaticDayCloseStatus(game)==='')advance(false,true);
   }
-  world?.draw(scene?.ranch??game,paused&&!scene?0:dt,scene?null:selected);updateShopHotspot();updateMapTags();updateMarker();
+  world?.draw(scene?.ranch??game,paused&&!scene?0:dt,scene?null:selected);updateShopHotspot();updateSteps();updateMapTags();updateMarker();
   if(mapDialog.open)largeMap?.draw(game,selected,now,false,mapLinks,mapPlacement,mapDialog.dataset.mode==='build'?'all':$('world-map-layer').value);
   else minimap?.draw(game,selected,now);
   if(now-lastUi>200){lastUi=now;updateUi();}
@@ -2170,7 +2308,8 @@ compactAssignment.addEventListener('change',()=>expandAssignment(assignmentDefau
 $('assignment-toggle').onclick=()=>expandAssignment($('assignment-detail').hidden);
 syncMinimap();
 syncAudio();
-if(game.rank===1&&matchMedia('(pointer:coarse) and (orientation:portrait)').matches)setFollowView(true);
+setFollowView(true);
 updateUi();
 if(firstOpening)startOpening();
+$('loading-ranch').remove();
 requestAnimationFrame(frame);

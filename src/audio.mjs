@@ -85,6 +85,12 @@ export function renderPastureMusic(OfflineContext){
 }
 
 const effects={
+  shutter(context,out,noise,t){
+    for(const delay of [0,.072]){
+      rustle(context,out,noise,t+delay,2600,.04,.13);
+      note(context,out,t+delay,{from:420,to:115,duration:.05,level:.11,type:'triangle'});
+    }
+  },
   goose(context,out,noise,t){
     for(const [delay,pitch] of [[0,420],[.29,350]]){
       note(context,out,t+delay,{from:pitch*.83,to:pitch,duration:.17,level:.19,type:'sawtooth',attack:.026,release:.08});

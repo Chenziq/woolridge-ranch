@@ -9,7 +9,7 @@ import * as poultry from './chickens.mjs?v=0.6.6';
 import * as F from './farming.mjs?v=0.6.6';
 import * as W from './workers.mjs?v=0.6.6';
 import * as E from './enclosure.mjs';
-import {supplyPlan,supplyStages} from './supply.mjs?v=0.6.6';
+import {supplyPlan,supplyStages} from './supply.mjs?v=0.7.0';
 
 const fieldNames={till:'开垦',sow:'播种',water:'浇水',harvest:'收获'};
 const seasons=['春','夏','秋','冬'];
