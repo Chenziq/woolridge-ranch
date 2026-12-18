@@ -27,7 +27,7 @@ export function decodeModel(data){
   }
   return entries;
 }
-const sources=['sheep','shepherd','dog','props'];
+const sources=['sheep','shepherd','dog','props','valley'];
 export async function loadModels(){
   await Promise.all(sources.map(async stem=>{
     const abort=new AbortController();
@@ -44,6 +44,26 @@ export async function loadModels(){
   }));
 }
 export const hasModel=name=>parts.has(name);
+// The gallery offsets live on root pivots only. Child hinges stay relative.
+export function landmark(parent,name,x,y,z){
+  if(!parts.has('valley_'+name))return null;
+  const obj=rig('valley')(name,parent);
+  obj.position.set(x,y,z);
+  return obj;
+}
+export function poultryRig(parent,kind,shade){
+  const prefix='valley_'+kind;
+  if(!parts.has(prefix+'_body'))return null;
+  const bird=new T.Group(),joint=rig(prefix,shade?({chicken:3,duck:1,goose:2})[kind]:0);
+  parent.add(bird);
+  const body=joint('body',bird);
+  body.position.set(0,0,0);
+  const head=joint('head',body);
+  const feet=['footL','footR'].map(id=>joint(id,body));
+  const wings=['left','right'].map(id=>joint(id,body));
+  const jaw=kind==='goose'?joint('jaw',head):null;
+  return {bird,head,feet,wings,jaw,positioned:false};
+}
 export function prop(parent,name,x,y,z,scale=1,angle=0){
   const entry=parts.get('prop_'+name);
   if(!entry)return false;

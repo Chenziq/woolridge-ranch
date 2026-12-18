@@ -1,4 +1,4 @@
-import {loadModels} from './model-library.mjs';
+import {loadModels} from './model-library.mjs?v=0.7.1';
 import {flockWishPanel,claimFlockWish} from './flock-wishes.mjs';
 import {makePostcard} from './postcard.mjs';
 import * as pineSupply from './seasonal-supply.mjs?v=0.6.7';
@@ -10,7 +10,7 @@ import * as ducks from './ducks.mjs?v=0.6.6';
 import * as poultry from './chickens.mjs?v=0.6.6';
 import * as gameApi from './game.mjs?v=0.7.0';
 import {construct,pending,profile,ready,objective,ranks,chapterChecklist} from './campaign.mjs';
-import {createWorld} from './world.mjs?v=0.7.0';
+import {createWorld} from './world.mjs?v=0.7.1';
 import {createMinimap} from './minimap.mjs?v=0.7.0';
 import * as farm from './farming.mjs?v=0.6.6';
 import * as staff from './workers.mjs?v=0.6.6';
@@ -99,7 +99,8 @@ const gooseDiaryPage=()=>duckDiaryPage()+1;
 const nurseryDiaryPage=()=>gooseDiaryPage()+1;
 const largeFarmDiaryPage=()=>nurseryDiaryPage()+1;
 const diaryLength=()=>coopDiaryPage()+Number(poultry.coopUnlocked(game))+Number(ducks.duckYardUnlocked(game))+Number(geese.gooseYardUnlocked(game))+Number(nursery.nurseryUnlocked(game))+Number(large.largeFarmUnlocked(game));
-const releaseVersion='0.7.0';
+const birdNames={chicken:'小鸡',duck:'鸭子',goose:'白鹅'};
+const releaseVersion='0.7.1';
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
 const openingScenes=[
   {title:'沿溪而来',story:'你沿着溪流走进山谷，来接手一座空置的老牧场。',
@@ -688,15 +689,15 @@ function renderPanel(){
   }
   if(panel==='coop'){
     coopSignature=coopState();
-    html=chickenPanel(game,panelUi);
+    html=(poultry.coopBuilt(game)?stack(action('近看小鸡','inspectBird',{value:'chicken'})):'')+chickenPanel(game,panelUi);
   }
   if(panel==='ducks'){
     duckSignature=duckState();
-    html=duckPanel(game,panelUi);
+    html=(ducks.duckYardBuilt(game)?stack(action('近看鸭子','inspectBird',{value:'duck'})):'')+duckPanel(game,panelUi);
   }
   if(panel==='geese'){
     gooseSignature=gooseState();
-    html=goosePanel(game,panelUi);
+    html=(geese.gooseYardBuilt(game)?stack(action('近看白鹅','inspectBird',{value:'goose'})):'')+goosePanel(game,panelUi);
   }
   if(panel==='nursery'){
     nurseryNearby=nursery.nearNursery(game);
@@ -825,6 +826,9 @@ function renderPanel(){
     stack(action('重看开场','replayOpening'))+
     '<section class="settings-about" aria-label="开发者信息"><h3>开发者信息</h3><dl><div><dt>开发协作</dt><dd>Codex</dd></div><div><dt>3D 引擎</dt><dd>Three.js</dd></div><div><dt>当前版本</dt><dd><strong>v'+releaseVersion+'</strong></dd></div></dl></section>'+
     '<details class="settings-section" open><summary>更新日志</summary><strong class="release-version">v'+releaseVersion+'</strong><ul>'+
+    '<li>鸡鸭鹅换上新羽毛。在建好的禽舍面板点「近看」，观察它们啄食、游水和鸣叫。</li>'+
+    '<li>重建木栏、羊舍、谷仓、风车和溪谷商店，合并绘制围栏。</li></ul>'+
+    '<strong class="release-version">v0.7.0</strong><ul>'+
     '<li>新绘开场、四季花木与溪流。用 Blender 重做羊群、牧羊人、麦芽、水槽和牧场道具。</li>'+
     '<li>第一天跟着金色脚印学赶羊，点羊群里的「近看这只羊」观察它的动作。</li>'+
     '<li>每天在「羊群」里看看谁有新心愿。完成心愿可以增加亲密度并领取金币。</li>'+
@@ -1574,6 +1578,11 @@ function runAction(name,v){
       selected=id;observeCharacter('sheep','观察羊只');
       break;
     }
+    case 'inspectBird':{
+      const bird=portraitSubjects().find(p=>p.mode===v&&birdNames[v]);
+      if(!bird)return;
+      selected=null;observeCharacter(v,'近看'+bird.name);break;
+    }
     case 'inspectDog':
       if(!game.dogOwned){result=false;break;}
       selected=null;observeCharacter('dog','观察麦芽');break;
@@ -1963,16 +1972,18 @@ $('promote').onclick=()=>{
 };
 function portraitSubjects(){
   return [...game.sheep.filter(s=>!s.missing).map(s=>({mode:'sheep',id:s.id,name:s.name})),
-    ...(game.dogOwned?[{mode:'dog',name:'麦芽'}]:[]),{mode:'player',name:'牧羊人'}];
+    ...(game.dogOwned?[{mode:'dog',name:'麦芽'}]:[]),{mode:'player',name:'牧羊人'},
+    ...Object.entries({chicken:poultry.coopBuilt,duck:ducks.duckYardBuilt,goose:geese.gooseYardBuilt})
+      .filter(([,built])=>built(game)).map(([mode])=>({mode,name:birdNames[mode]}))];
 }
-function inPortrait(){return ['sheep','dog','player'].includes(observing);}
+function inPortrait(){return !!birdNames[observing]||['sheep','dog','player'].includes(observing);}
 function updatePortrait(){
   const active=inPortrait()&&!panel;
   $('portrait-bar').hidden=!active;
   if(!active)return;
   const sheep=game.sheep.find(s=>s.id===selected);
-  text('portrait-name',observing==='player'?'牧羊人':observing==='dog'?'麦芽':sheep?.name??'小羊');
-  show('portrait-pet',observing!=='player');
+  text('portrait-name',birdNames[observing]??(observing==='player'?'牧羊人':observing==='dog'?'麦芽':sheep?.name??'小羊'));
+  show('portrait-pet',observing==='sheep'||observing==='dog');
   const already=observing==='dog'?game.pup.pettedDay===game.day:sheep?.petted===game.day;
   $('portrait-pet').disabled=already;
   text('portrait-pet',already?'已摸摸':'摸摸');

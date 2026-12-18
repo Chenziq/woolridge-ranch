@@ -4,7 +4,7 @@
 
 [GitHub Pages 在线试玩](https://chenziq.github.io/woolridge-ranch/)
 
-当前版本 v0.7.0
+当前版本 v0.7.1
 
 - 雪球、牧羊人、麦芽和五组农场道具由 Blender 建模。打开「羊群 → 档案 → 近看这只羊」，可以转动镜头、切换角色、摸摸和拍照。明信片带有游戏内日期与天气，直接保存在自己的设备。
 - 第一天跟着金色脚印学习赶羊。每天会有一只羊提出心愿，在羊群面板或日记里完成后，当天可领一次 8 金币和最多 3 点亲密度。
@@ -35,7 +35,7 @@ Three.js 的授权许可见 [src/vendor/LICENSE](src/vendor/LICENSE)。
 游戏使用 `src/models` 中的 GLB。动物身体、眼睛、耳朵等依照动作分组，角色动画由游戏实时驱动。使用 Blender 4.1 在项目根目录重建可编辑模型和 GLB。
 
 ```sh
-blender -b --factory-startup -P art/sheep.py -P art/dog.py -P art/shepherd.py -P art/props.py -P art/export.py
+blender -b --factory-startup -P art/sheep.py -P art/dog.py -P art/shepherd.py -P art/props.py -P art/valley.py -P art/export.py
 ```
 
 建模脚本会重新生成同名的 .blend 文件，运行前先保留手工修改的副本。如果已经在 Blender 中修改模型，只需运行 `blender -b --factory-startup -P art/export.py`。集合名称和 pivot 属性决定运动部件的位置。

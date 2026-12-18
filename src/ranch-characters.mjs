@@ -1,4 +1,4 @@
-import {hasModel,rig} from './model-library.mjs';
+import {hasModel,rig} from './model-library.mjs?v=0.7.1';
 import * as T from './vendor/three.module.js';
 import {bakeClay} from './clay-trim.mjs';
 import {matte,organic as part} from './clay-parts.mjs';

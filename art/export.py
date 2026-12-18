@@ -85,5 +85,5 @@ def export(stem):
     data=struct.pack('<4sII',b'glTF',2,28+len(text)+len(binary))+struct.pack('<I4s',len(text),b'JSON')+text+struct.pack('<I4s',len(binary),b'BIN\0')+binary
     (OUT/(stem+'.glb')).write_bytes(data)
     print(stem,len(gltf['nodes']),'parts',total,'triangles',len(data),'bytes')
-for name in (sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else ['sheep','dog','shepherd','props']):
+for name in (sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else ['sheep','dog','shepherd','props','valley']):
     export(name)
